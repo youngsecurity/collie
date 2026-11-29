@@ -217,12 +217,12 @@ Not typed: OmO (`Enter` in its editor is "save and next" and its plan is a digit
 `Other…`, every multi-select, and a stock question beside OmO's side panel, where the list keeps a
 `free-text` row and the other two states stay raw.
 
-NOT measured live. On 2026-11-25 the recipe ran against the real code of pi-coding-agent 1.6.1's
-`question` and `questionnaire` examples and pi-tui 1.6.1's Editor, keys through pi-tui's
-`StdinBuffer` and frames painted on a headless xterm grid (ADR 0175, *Not yet measured*). Owed on a
-real pi through a real terminal and bridge: that the text path lands in the inline editor as plain
-text on tmux and Herdr, that `ctrl+j` arrives as a line break, and that `Enter` submits on the pi
-version in use.
+Measured live on Herdr only. On 2026-11-25 the recipe ran against the real code of pi-coding-agent
+1.6.1's `question` and `questionnaire` examples and pi-tui 1.6.1's Editor, keys through pi-tui's
+`StdinBuffer` and frames painted on a headless xterm grid. On 2026-11-26 and 27 it ran on a phone
+against a live pi 1.6.0 under Herdr 0.9.5 (ADR 0175, *Measured live*): the text path landed as
+plain text, wrapped lines included, `ctrl+j` arrived as a line break, and `Enter` submitted. Still
+owed on tmux.
 
 The status rows are styled, except the last, which may be plain under a styled row. pi's footer
 (`components/footer.js` in pi-coding-agent 1.1.0) joins every extension's `ctx.ui.setStatus` text

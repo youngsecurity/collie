@@ -1,9 +1,10 @@
 # 0175: a pi question answer is typed into its inline editor
 
-- **Status:** Accepted for this fork (2026-11-14; multi-line answers 2026-11-25). A live run on a
-  phone is still owed, see *Not yet measured*.
+- **Status:** Accepted for this fork (2026-11-14; multi-line answers 2026-11-25; wrapped lines
+  2026-11-27). Measured live on a phone through Herdr, see *Measured live*; tmux is not yet
+  measured.
 - **Date:** 2026-11-14
-- **Shipped in:** unreleased
+- **Shipped in:** 1.24.2+ys.3
 - **Trail:** [issue 133](https://github.com/youngsecurity/collie/issues/133) (answering a pi
   question in your own words took Keys to reach the row and Type to enter the text, with nothing
   on the card saying so) · `web/src/lib/pi-answer.ts` · `web/src/lib/harness/pi/ask.ts`
@@ -117,6 +118,24 @@ Escape goes back to the list.
 - A pi or extension release that redraws the editor falls back to the raw mirror with the Escape
   card, as before this ADR.
 
+## Measured live
+
+On 2026-11-26 and 2026-11-27 the recipe ran on a phone (Android, Brave, the Collie PWA) against a
+live pi 1.6.0 under Herdr 0.9.5, on a 73-column pane, through Collie `1.24.2-dev+ys.2` builds of
+`eae3aecd5` and of the wrapped-line change. The question was the operator's own `ask_user`
+extension drawn in the stock `question` shape (pi--v160-ask-user-question.txt). It confirmed, on
+Herdr:
+
+- the bridge's text path lands in pi's inline editor as plain text: one line, and a 76-character
+  line that pi wrapped onto two rows, were read back and submitted;
+- `ctrl+j` reaches pi's editor as a line break: a two-line answer arrived as two lines;
+- Enter in the editor submits the typed answer on pi 1.6.0.
+
+The same run found that every line had to fit one editor row, which refused an ordinary sentence
+on a phone-width pane; decision 5 now lets a line wrap. Not run on a phone: canceling from the
+card, a question that changes mid-send, and answers of three to five lines (the scripted tests
+cover them). tmux was not measured.
+
 ## Not yet measured
 
 The reader is tested on the captures and the recipe against a scripted pane.
@@ -130,8 +149,8 @@ recipe allows, Unicode, a one-question questionnaire and the first tab of a two-
 all submitted with the exact text in pi's tool result. A last line ending in `\` was found to open
 a new line instead of submitting, which is why decision 5 refuses it.
 
-Nothing here was run against a live pi through a real terminal and bridge. Before this ships in a
-release, one run on a phone must confirm, and record with its versions:
+Until the run under *Measured live*, nothing here had run against a live pi through a real terminal
+and bridge. That run confirmed these three on Herdr; on tmux they are still owed:
 
 - that the bridge's text path lands in pi's inline editor as plain text on tmux and on Herdr (a
   bracketed paste that pi folds into a marker would fail the read-back and refuse, not mis-send);
