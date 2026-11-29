@@ -361,6 +361,22 @@ describe("submitPiAnswer", () => {
     expect(editorShows("watch the PR checks and code review threads and resolve code\nreview threads.", sentence, 69)).toBe(false);
   });
 
+  it("takes a break inside a long word only after a full row, as pi's forced break (PR 156 review)", () => {
+    // A 120-column dialog: 116 columns to a row by `editorRoom`, pi's own layout width 117.
+    const word = "a".repeat(118);
+    expect(editorShows(`a\n${"a".repeat(117)}`, word, 116)).toBe(false);
+    expect(editorShows(`${"a".repeat(60)}\n${"a".repeat(58)}`, word, 116)).toBe(false);
+    expect(editorShows(`${"a".repeat(116)}\naa`, word, 116)).toBe(true);
+    expect(editorShows(`${"a".repeat(117)}\na`, word, 116)).toBe(true);
+    expect(editorShows("ab\ncdef", "abcdef", 4)).toBe(false);
+  });
+
+  it("keeps a break at a CJK boundary that came before a full row, as pi may make it", () => {
+    // pi breaks after 字 and moves the word that would not fit, so the row above is not full.
+    expect(editorShows("漢字\nabc", "漢字abc", 4)).toBe(true);
+    expect(editorShows("ab\n漢字", "ab漢字", 4)).toBe(true);
+  });
+
   it("tells a line break it typed from a wrap, and a missing row from a whole answer", () => {
     expect(editorShows("Navy\n", "Navy\n", 118)).toBe(true);
     expect(editorShows("Navy", "Navy\n", 118)).toBe(false);
