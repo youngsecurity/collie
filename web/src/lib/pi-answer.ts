@@ -29,12 +29,33 @@ import { pollUntil, sanitizeTypedText, type ActionResult, type PollOutcome, type
 import type { PromptModel } from "./harness/prompt-model";
 import { t } from "./i18n";
 import { requireProfile } from "./surface/profile";
+import { graphemeSegmenter } from "./env";
 import { displayWidth } from "./text-width";
 
 /** pi-tui's CJK break class (`cjkBreakRegex`, pi-tui 1.6.0 utils.js): its word wrap may break between
  *  two characters when either one is in it, with no space and before a row is full. */
 const CJK_BREAK =
   /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}\p{Script_Extensions=Bopomofo}]/u;
+
+/** The first or last grapheme of `text`, as pi-tui segments it before testing `CJK_BREAK`, so a
+ *  variation selector or combining mark goes with the character it follows. Without
+ *  `Intl.Segmenter`, zero-width code points are joined to the one before them instead. */
+function edgeGrapheme(text: string, end: "first" | "last"): string {
+  const segmenter = graphemeSegmenter();
+  if (segmenter !== null) {
+    if (end === "first") return segmenter.segment(text)[Symbol.iterator]().next().value?.segment ?? "";
+    return Array.from(segmenter.segment(text)).at(-1)?.segment ?? "";
+  }
+  const points = Array.from(text);
+  if (end === "first") {
+    let k = 1;
+    while (k < points.length && displayWidth(points[k]!) === 0) k++;
+    return points.slice(0, k).join("");
+  }
+  let k = points.length - 1;
+  while (k > 0 && displayWidth(points[k]!) === 0) k--;
+  return points.slice(Math.max(k, 0)).join("");
+}
 
 /** Arrows sent past the question's own rows before the walk gives up: the list clamps, so these
  *  cover a swallowed key, not a longer list. */
@@ -142,9 +163,8 @@ export function editorShows(read: string, held: string, width: number): boolean 
         // Inside a word with no CJK on either side, pi breaks only once the row is full: the next
         // character no longer fits beside it (within `width`'s one column of slack).
         if (next === at) {
-          const last = [...above].at(-1) ?? "";
-          const point = held.codePointAt(next);
-          const first = point === undefined ? "" : String.fromCodePoint(point);
+          const last = edgeGrapheme(above, "last");
+          const first = edgeGrapheme(held.slice(next), "first");
           const cjk = CJK_BREAK.test(last) || CJK_BREAK.test(first);
           if (!cjk && displayWidth(above) + displayWidth(first) <= width) return false;
         }

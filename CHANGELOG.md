@@ -39,7 +39,7 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 ### Fixed
 
-- **A typed pi answer is checked against the wraps pi can make.** When Collie reads back an answer it typed into a pi question, a row break inside a word now counts as pi's wrap only once the row above is full, as pi only breaks a word there. A split pi never makes, such as a long word broken after its first letter, is no longer taken as the answer, so nothing is submitted. Found in review of #156 (#133).
+- **A typed pi answer is checked against the wraps pi can make.** When Collie reads back an answer it typed into a pi question, a row break inside a word now counts as pi's wrap only once the row above is full, as pi only breaks a word there, unless a CJK character (counted with any mark or selector after it) sits beside the break. A split pi never makes, such as a long word broken after its first letter, is no longer taken as the answer, so nothing is submitted. Found in review of #156 (#133).
 
 ## [1.24.2+ys.3] - 2026-11-27
 

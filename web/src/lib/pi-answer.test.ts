@@ -377,6 +377,27 @@ describe("submitPiAnswer", () => {
     expect(editorShows("ab\n漢字", "ab漢字", 4)).toBe(true);
   });
 
+  it("classifies the whole grapheme beside a break, so a CJK character with a selector still breaks (PR 157 review)", async () => {
+    // pi tests `漢` plus its variation selector as one grapheme, so it breaks after it before a full row.
+    const held = `漢\uFE00${"a".repeat(116)}`;
+    const read = `漢\uFE00\n${"a".repeat(116)}`;
+    expect(editorShows(read, held, 116)).toBe(true);
+    expect(editorShows("e\u0301\nabcdef", "e\u0301abcdef", 6)).toBe(false);
+    // Without Intl.Segmenter the zero-width selector is still joined to the character before it.
+    const segmenter = Object.getOwnPropertyDescriptor(Intl, "Segmenter")!;
+    // @ts-expect-error: Intl.Segmenter is not optional in the lib types; that is the point.
+    delete Intl.Segmenter;
+    vi.resetModules();
+    try {
+      const legacy = await import("./pi-answer");
+      expect(legacy.editorShows(read, held, 116)).toBe(true);
+      expect(legacy.editorShows("e\u0301\nabcdef", "e\u0301abcdef", 6)).toBe(false);
+    } finally {
+      Object.defineProperty(Intl, "Segmenter", segmenter);
+      vi.resetModules();
+    }
+  });
+
   it("tells a line break it typed from a wrap, and a missing row from a whole answer", () => {
     expect(editorShows("Navy\n", "Navy\n", 118)).toBe(true);
     expect(editorShows("Navy", "Navy\n", 118)).toBe(false);
