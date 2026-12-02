@@ -361,6 +361,51 @@ describe("submitPiAnswer", () => {
     expect(editorShows("watch the PR checks and code review threads and resolve code\nreview threads.", sentence, 69)).toBe(false);
   });
 
+  it("takes a break inside a long word only after a full row, as pi's forced break (PR 156 review)", () => {
+    // A 120-column dialog: 116 columns to a row by `editorRoom`, pi's own layout width 117.
+    const word = "a".repeat(118);
+    expect(editorShows(`a\n${"a".repeat(117)}`, word, 116)).toBe(false);
+    expect(editorShows(`${"a".repeat(60)}\n${"a".repeat(58)}`, word, 116)).toBe(false);
+    expect(editorShows(`${"a".repeat(116)}\naa`, word, 116)).toBe(true);
+    expect(editorShows(`${"a".repeat(117)}\na`, word, 116)).toBe(true);
+    expect(editorShows("ab\ncdef", "abcdef", 4)).toBe(false);
+  });
+
+  it("keeps a break at a CJK boundary that came before a full row, as pi may make it", () => {
+    // pi breaks after 字 and moves the word that would not fit, so the row above is not full.
+    expect(editorShows("漢字\nabc", "漢字abc", 4)).toBe(true);
+    expect(editorShows("ab\n漢字", "ab漢字", 4)).toBe(true);
+  });
+
+  it("counts a flag as pi does, two columns, when it asks whether the row above is full (PR 159 review)", () => {
+    // pi's layout width is 117: two flags (4 columns) and 113 letters fill the row, then the word breaks.
+    const held = `🇺🇸🇺🇸${"a".repeat(116)}`;
+    expect(editorShows(`🇺🇸🇺🇸${"a".repeat(113)}\naaa`, held, 116)).toBe(true);
+    // A row that is not full is still no wrap of pi's, flags or not.
+    expect(editorShows(`🇺🇸🇺🇸${"a".repeat(60)}\n${"a".repeat(56)}`, held, 116)).toBe(false);
+  });
+
+  it("classifies the whole grapheme beside a break, so a CJK character with a selector still breaks (PR 157 review)", async () => {
+    // pi tests `漢` plus its variation selector as one grapheme, so it breaks after it before a full row.
+    const held = `漢\uFE00${"a".repeat(116)}`;
+    const read = `漢\uFE00\n${"a".repeat(116)}`;
+    expect(editorShows(read, held, 116)).toBe(true);
+    expect(editorShows("e\u0301\nabcdef", "e\u0301abcdef", 6)).toBe(false);
+    // Without Intl.Segmenter the zero-width selector is still joined to the character before it.
+    const segmenter = Object.getOwnPropertyDescriptor(Intl, "Segmenter")!;
+    // @ts-expect-error: Intl.Segmenter is not optional in the lib types; that is the point.
+    delete Intl.Segmenter;
+    vi.resetModules();
+    try {
+      const legacy = await import("./pi-answer");
+      expect(legacy.editorShows(read, held, 116)).toBe(true);
+      expect(legacy.editorShows("e\u0301\nabcdef", "e\u0301abcdef", 6)).toBe(false);
+    } finally {
+      Object.defineProperty(Intl, "Segmenter", segmenter);
+      vi.resetModules();
+    }
+  });
+
   it("tells a line break it typed from a wrap, and a missing row from a whole answer", () => {
     expect(editorShows("Navy\n", "Navy\n", 118)).toBe(true);
     expect(editorShows("Navy", "Navy\n", 118)).toBe(false);

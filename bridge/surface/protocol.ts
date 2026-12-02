@@ -64,6 +64,10 @@
 // the text go: it reads empty or holds other text; a block counts as drawn); the queued row with the text says the harness queued it
 // (`sent`, `queued`); the text still in the box after the last read is `typed_not_submitted`;
 // anything else is `unknown(no_evidence)`. A steer is never held and never joins a pane's held sends.
+// A steer the draft check refused goes on through the offers it made (ADR 0117, addendum 2026-11-30):
+// `replace` and `append` take `when: "steer"` too, and steer on the read the text goes in on. A Replace
+// whose text is a command is refused `steer_unsupported`, and Add to it on a draft that is a command
+// never takes the steer key.
 //
 // A turn the screen does not mark: Claude Code 2.1.301 draws no spinner while the answer streams, so
 // S0 reads idle. On a harness that queues, a send that is not a command may see the rows above the
@@ -3615,7 +3619,11 @@ export class SendProtocol {
     // Nothing is read or typed for these refusals.
     if (request.when === "steer") {
       if (request.fromPhone !== true) throw new Ended("refused", "steer_not_allowed", { detail: STEER_NOT_ALLOWED });
-      if (request.mode !== "send") throw new Ended("refused", "steer_unsupported", { detail: STEER_MESSAGE_ONLY });
+      // A message steers: a send, or the Replace or Add to it a draft refusal offered for it (2026-11-30:
+      // those offers used to go as plain sends, and the harness queued a text the person had steered).
+      // A command never does, a Replace whose text is one included.
+      const message = request.mode === "send" || request.mode === "append" || (request.mode === "replace" && reservedLead(lines[0] ?? "", leads) === null);
+      if (!message) throw new Ended("refused", "steer_unsupported", { detail: STEER_MESSAGE_ONLY });
       // No profile, no steer key, or a version Collie may not trust with a turn: the same answer on an
       // idle and a running turn, before any read, so a pane that cannot steer always says so.
       if (!steerTrusted(match)) throw new Ended("refused", "steer_unsupported", { detail: STEER_UNSUPPORTED });
@@ -3736,6 +3744,8 @@ export class SendProtocol {
           state.marks.s0 = s0;
           this.lap(state, "clear");
         }
+        // The steer's rule on the read the text goes in on: the box as the clear left it.
+        if (request.when === "steer") this.gateSteer(state, s0);
         break;
       }
       case "append": {
@@ -3743,6 +3753,8 @@ export class SendProtocol {
         // Add to it on a box the person emptied since the phone saw its draft: the key would stand
         // alone in the box, and the notice would take it.
         if (boxText(frame).trim().length === 0 && this.answersNotice(state, s0)) throw noticeRefusal(s0);
+        // Added to a draft that is a command, the steer key would run the command: that one keeps the queue key.
+        if (request.when === "steer" && reservedLead(boxText(frame), leads) === null) this.gateSteer(state, s0);
         break;
       }
       case "send":

@@ -29,7 +29,44 @@ import { pollUntil, sanitizeTypedText, type ActionResult, type PollOutcome, type
 import type { PromptModel } from "./harness/prompt-model";
 import { t } from "./i18n";
 import { requireProfile } from "./surface/profile";
+import { graphemeSegmenter } from "./env";
 import { displayWidth } from "./text-width";
+
+/** pi-tui's CJK break class (`cjkBreakRegex`, pi-tui 1.6.0 utils.js): its word wrap may break between
+ *  two characters when either one is in it, with no space and before a row is full. */
+const CJK_BREAK =
+  /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}\p{Script_Extensions=Bopomofo}]/u;
+
+/** A flag: a pair of regional indicators, or one alone. pi-tui lays it out at two columns
+ *  (`clusterWidth`, pi-tui 1.6.0 utils.js), `displayWidth` at one. */
+const FLAG = /[\u{1F1E6}-\u{1F1FF}]{1,2}/gu;
+
+/** The columns pi gives a row: `displayWidth`, with each flag at pi's two. */
+function piRowWidth(text: string): number {
+  let width = displayWidth(text);
+  for (const flag of text.match(FLAG) ?? []) width += 2 - displayWidth(flag);
+  return width;
+}
+
+/** The first or last grapheme of `text`, as pi-tui segments it before testing `CJK_BREAK`, so a
+ *  variation selector or combining mark goes with the character it follows. Without
+ *  `Intl.Segmenter`, zero-width code points are joined to the one before them instead. */
+function edgeGrapheme(text: string, end: "first" | "last"): string {
+  const segmenter = graphemeSegmenter();
+  if (segmenter !== null) {
+    if (end === "first") return segmenter.segment(text)[Symbol.iterator]().next().value?.segment ?? "";
+    return Array.from(segmenter.segment(text)).at(-1)?.segment ?? "";
+  }
+  const points = Array.from(text);
+  if (end === "first") {
+    let k = 1;
+    while (k < points.length && displayWidth(points[k]!) === 0) k++;
+    return points.slice(0, k).join("");
+  }
+  let k = points.length - 1;
+  while (k > 0 && displayWidth(points[k]!) === 0) k--;
+  return points.slice(Math.max(k, 0)).join("");
+}
 
 /** Arrows sent past the question's own rows before the walk gives up: the list clamps, so these
  *  cover a swallowed key, not a longer list. */
@@ -114,9 +151,11 @@ export function rowsOf(line: string, width: number): number {
  * the reader reports them) holds exactly `held`, with `width` the columns of a row (`editorRoom`).
  * Between two rows stands either one of `held`'s own line breaks or a wrap that pi-tui's Editor
  * would have made: after a run of spaces (the spaces end the upper row, so the read drops them), or
- * inside a word or CJK run, and only where the next word did not fit beside the row above. So `Navy`
- * read as `Na` over `vy` on a wide editor is not the answer; the same break at the row's end is.
- * Measured in pi-tui 1.6.0's `wordWrapLine` (editor.js).
+ * inside a word or CJK run, and only where the next word did not fit beside the row above. A break
+ * inside a word with no CJK on either side is pi's forced break, which also needs a full row: the
+ * next character must not fit beside it. So `Navy` read as `Na` over `vy` on a wide editor is not
+ * the answer, and neither is a long word split after its first letter; the same breaks at the row's
+ * end are. Measured in pi-tui 1.6.0's `wordWrapLine` (editor.js).
  */
 export function editorShows(read: string, held: string, width: number): boolean {
   const rows = read.split("\n");
@@ -129,8 +168,17 @@ export function editorShows(read: string, held: string, width: number): boolean 
         at = next + 1;
       } else {
         if (next === held.length) return false;
+        const above = rows[i - 1]!;
         const word = /^\S*/.exec(held.slice(next))![0];
-        if (displayWidth(rows[i - 1]!) + (next - at) + displayWidth(word) <= width) return false;
+        if (displayWidth(above) + (next - at) + displayWidth(word) <= width) return false;
+        // Inside a word with no CJK on either side, pi breaks only once the row is full: the next
+        // character no longer fits beside it (within `width`'s one column of slack).
+        if (next === at) {
+          const last = edgeGrapheme(above, "last");
+          const first = edgeGrapheme(held.slice(next), "first");
+          const cjk = CJK_BREAK.test(last) || CJK_BREAK.test(first);
+          if (!cjk && piRowWidth(above) + piRowWidth(first) <= width) return false;
+        }
         at = next;
       }
     }

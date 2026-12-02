@@ -8632,6 +8632,70 @@ describe("steer or queue (M69), replayed from the real captures (lab 2026-10-23)
     expect(pane.calls).toEqual([]);
   });
 
+  // A steer refused because the box held a draft, then Replace or Add to it (2026-11-30): the offer
+  // used to go out as a plain send, so the harness queued it for after the turn.
+  /** A steer through an offer on a box that holds `draft`, on the lab's pi screens. `after` is the read after the key. */
+  const steerOverDraft = async (mode: "replace" | "append", draft: string, text: string, after: string): Promise<{ answer: SendAnswer; pane: FakePane }> => {
+    const lab = capture("pi--v130-steer-typed");
+    const pane = new FakePane("generic");
+    pane.box = draft;
+    let committed = false;
+    pane.afterInput = (_p, what) => {
+      // The clear's Backspaces come as one write; only the commit key ends the typing.
+      if (what.startsWith("keys:") && what.slice(5).split(",").some((key) => key !== "Backspace")) committed = true;
+    };
+    pane.beforeRead = (p) => {
+      p.fixed = committed ? after : inBox(lab, p.box);
+    };
+    const made = rig({ pane, harness: "pi", version: "1.5.0" });
+    return { answer: await made.send(text, { mode, when: "steer", fromPhone: true }), pane };
+  };
+
+  test("Replace on a draft in a running turn steers when the person asked for a steer", async () => {
+    const { answer, pane } = await steerOverDraft("replace", "an older draft", LINE, capture("pi--v130-steer-after"));
+    expect(answer.receipt).toMatchObject({ outcome: "steered" });
+    expect(answer.receipt?.keys.at(-1)).toBe("Enter");
+    expect(answer.receipt?.queued).toBeUndefined();
+    expect(pane.keysSeen).not.toContain("alt+Enter");
+  });
+
+  test("Add to it on a draft in a running turn steers the whole box when the person asked for a steer", async () => {
+    const whole = "an older draft and more";
+    const { answer, pane } = await steerOverDraft("append", "an older draft", " and more", capture("pi--v130-steer-after").replace(LINE, whole));
+    expect(answer.receipt).toMatchObject({ outcome: "steered" });
+    expect(answer.receipt?.keys.at(-1)).toBe("Enter");
+    expect(pane.keysSeen).not.toContain("alt+Enter");
+  });
+
+  test("Replace with a command never steers: steer_unsupported before any read, the draft untouched", async () => {
+    const { answer, pane } = await steerOverDraft("replace", "an older draft", "/model", capture("pi--v130-steer-after"));
+    expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "steer_unsupported", keys: [] });
+    expect(pane.readsSeen).toBe(0);
+    expect(pane.box).toBe("an older draft");
+  });
+
+  test("Add to it on a draft that is a command is refused in a turn on pi, with a steer as without", async () => {
+    const { answer, pane } = await steerOverDraft("append", "/model", " sonnet", capture("pi--v130-queue-after").replace(LINE, "/model sonnet"));
+    expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "turn_running", keys: [] });
+    expect(pane.box).toBe("/model");
+  });
+
+  test("Add to it on a draft that is a command never takes the steer key where a command queues in a turn (Codex)", async () => {
+    const added = async (over: Partial<SendRequest>): Promise<{ answer: SendAnswer; pane: FakePane }> => {
+      const pane = new FakePane("codex");
+      pane.box = "/model";
+      pane.over = ["• Working (4s • esc to interrupt)"];
+      const made = rig({ pane, harness: "codex", version: "0.159.2" });
+      return { answer: await made.send(" sonnet", { mode: "append", ...over }), pane };
+    };
+    const plain = await added({});
+    const steer = await added({ when: "steer", fromPhone: true });
+    expect(steer.pane.keysSeen).not.toContain("Enter");
+    expect(steer.pane.keysSeen).toEqual(plain.pane.keysSeen);
+    expect(steer.answer.receipt?.outcome).toBe(plain.answer.receipt?.outcome);
+    expect(steer.answer.receipt?.outcome).not.toBe("steered");
+  });
+
   test("a command never steers: steer_unsupported before any read", async () => {
     const { answer, pane } = await steerOn("pi", "1.3.0", "pi--v130-steer-typed", [capture("pi--v130-steer-after")], { when: "steer", fromPhone: true, mode: "command" });
     expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "steer_unsupported", keys: [] });

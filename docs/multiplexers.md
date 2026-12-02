@@ -735,6 +735,9 @@ The receipt tells you what happened:
   trust its version with a running turn, or the text is a command. Nothing was sent. Send it without Steer.
 - **Only a person at the phone can steer.** A steer from any other source is refused.
 
+If the box already holds a draft, Collie refuses the steer and offers **Add to it**, **Replace** and
+**Cancel**. Add to it and Replace keep your choice: the text still steers. A command never steers.
+
 If the turn ends while Collie types, the line goes as a normal send. Collie does not hold a steer.
 A long steer may end without a clear sign. The receipt then says Collie does not know, and the text is not sent again.
 
