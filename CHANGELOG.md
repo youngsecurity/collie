@@ -40,7 +40,7 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 ### Fixed
 
 - **A steer stays a steer after Replace or Add to it.** When you held Send and chose Steer while the box already held a draft, Collie refused the send and offered Add to it and Replace, and either one then went out as a plain send that the agent queued for after its turn (pi showed it as a Follow-up). Both offers now keep the steer: the phone sends your choice with them, and the bridge steers on Replace and Add to it as it does on a send. A command still never steers. Found on pi 1.6.0 under Herdr on WSL.
-- **A typed pi answer is checked against the wraps pi can make.** When Collie reads back an answer it typed into a pi question, a row break inside a word now counts as pi's wrap only once the row above is full, as pi only breaks a word there, unless a CJK character (counted with any mark or selector after it) sits beside the break. A split pi never makes, such as a long word broken after its first letter, is no longer taken as the answer, so nothing is submitted. Found in review of #156 (#133).
+- **A typed pi answer is checked against the wraps pi can make.** When Collie reads back an answer it typed into a pi question, a row break inside a word now counts as pi's wrap only once the row above is full, as pi only breaks a word there, unless a CJK character (counted with any mark or selector after it) sits beside the break. A flag counts as two columns there, as pi lays it out. A split pi never makes, such as a long word broken after its first letter, is no longer taken as the answer, so nothing is submitted. Found in review of #156 (#133).
 
 ## [1.24.2+ys.3] - 2026-11-27
 

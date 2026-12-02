@@ -37,6 +37,17 @@ import { displayWidth } from "./text-width";
 const CJK_BREAK =
   /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}\p{Script_Extensions=Bopomofo}]/u;
 
+/** A flag: a pair of regional indicators, or one alone. pi-tui lays it out at two columns
+ *  (`clusterWidth`, pi-tui 1.6.0 utils.js), `displayWidth` at one. */
+const FLAG = /[\u{1F1E6}-\u{1F1FF}]{1,2}/gu;
+
+/** The columns pi gives a row: `displayWidth`, with each flag at pi's two. */
+function piRowWidth(text: string): number {
+  let width = displayWidth(text);
+  for (const flag of text.match(FLAG) ?? []) width += 2 - displayWidth(flag);
+  return width;
+}
+
 /** The first or last grapheme of `text`, as pi-tui segments it before testing `CJK_BREAK`, so a
  *  variation selector or combining mark goes with the character it follows. Without
  *  `Intl.Segmenter`, zero-width code points are joined to the one before them instead. */
@@ -166,7 +177,7 @@ export function editorShows(read: string, held: string, width: number): boolean 
           const last = edgeGrapheme(above, "last");
           const first = edgeGrapheme(held.slice(next), "first");
           const cjk = CJK_BREAK.test(last) || CJK_BREAK.test(first);
-          if (!cjk && displayWidth(above) + displayWidth(first) <= width) return false;
+          if (!cjk && piRowWidth(above) + piRowWidth(first) <= width) return false;
         }
         at = next;
       }

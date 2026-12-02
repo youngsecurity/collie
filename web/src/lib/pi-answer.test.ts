@@ -377,6 +377,14 @@ describe("submitPiAnswer", () => {
     expect(editorShows("ab\n漢字", "ab漢字", 4)).toBe(true);
   });
 
+  it("counts a flag as pi does, two columns, when it asks whether the row above is full (PR 159 review)", () => {
+    // pi's layout width is 117: two flags (4 columns) and 113 letters fill the row, then the word breaks.
+    const held = `🇺🇸🇺🇸${"a".repeat(116)}`;
+    expect(editorShows(`🇺🇸🇺🇸${"a".repeat(113)}\naaa`, held, 116)).toBe(true);
+    // A row that is not full is still no wrap of pi's, flags or not.
+    expect(editorShows(`🇺🇸🇺🇸${"a".repeat(60)}\n${"a".repeat(56)}`, held, 116)).toBe(false);
+  });
+
   it("classifies the whole grapheme beside a break, so a CJK character with a selector still breaks (PR 157 review)", async () => {
     // pi tests `漢` plus its variation selector as one grapheme, so it breaks after it before a full row.
     const held = `漢\uFE00${"a".repeat(116)}`;
