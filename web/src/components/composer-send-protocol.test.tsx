@@ -368,6 +368,41 @@ describe("Steer or queue on the Send button (M69)", () => {
     expect(sends[1]!.id).not.toBe(sends[0]!.id);
   });
 
+  // A steer refused because the box held a draft used to lose its steer on the offer that followed:
+  // Replace and Add to it went out as plain sends, and the harness queued them for after the turn.
+  for (const [offer, mode, text] of [["Replace", "replace", "use the other table"], ["Add to it", "append", " use the other table"]] as const) {
+    it(`${offer} after a steer refused for a draft still asks for the steer`, async () => {
+      const user = userEvent.setup();
+      const { sends } = bridge([
+        { body: { receipt: receipt("refused", "draft_present"), offers: ["append", "replace", "cancel"] } },
+        { body: { receipt: receipt("steered"), offers: [] } },
+      ]);
+      renderSteer({ surface: running, canSteer: true });
+      await openMenu(user, "use the other table");
+      await user.click(await screen.findByRole("button", { name: STEER }));
+      await waitFor(() => expect(sends).toHaveLength(1));
+      expect(sends[0]).toMatchObject({ mode: "send", when: "steer" });
+      await user.click(await screen.findByRole("button", { name: offer }));
+      await waitFor(() => expect(sends).toHaveLength(2));
+      expect(sends[1]).toMatchObject({ text, mode, when: "steer" });
+      await waitFor(() => expect(status()).toBe("Steered: the agent takes it after its current step."));
+    });
+  }
+
+  it("Replace after a plain send refused for a draft asks for no steer", async () => {
+    const user = userEvent.setup();
+    const { sends } = bridge([
+      { body: { receipt: receipt("refused", "draft_present"), offers: ["append", "replace", "cancel"] } },
+      { body: { receipt: { ...receipt("sent"), queued: true }, offers: [] } },
+    ]);
+    renderSteer({ surface: running, canSteer: true });
+    await user.type(field(), "use the other table");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await user.click(await screen.findByRole("button", { name: "Replace" }));
+    await waitFor(() => expect(sends).toHaveLength(2));
+    expect(sends[1]).not.toHaveProperty("when");
+  });
+
   it("a steer the harness queued reads Queued instead", async () => {
     const user = userEvent.setup();
     const { sends } = bridge([{ body: { receipt: { ...receipt("sent"), queued: true }, offers: [] } }]);

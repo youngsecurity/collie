@@ -660,7 +660,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   // render's fresh closure — the latest-value ref says that outright, as `noticeNoEchoRef` does.
   const clearComposedDraftRef = useRef(clearComposedDraft);
   clearComposedDraftRef.current = clearComposedDraft;
-  const [protocolOffer, setProtocolOffer] = useState<{ text: string; isDraft: boolean; rowsHash: string | null; offers: readonly SendOffer[]; capAck: boolean } | null>(null);
+  // `when` is the refused send's own choice (M69): Replace and Add to it carry a steer on, so a text the
+  // person steered is not queued because the box held a draft.
+  const [protocolOffer, setProtocolOffer] = useState<{ text: string; isDraft: boolean; rowsHash: string | null; offers: readonly SendOffer[]; capAck: boolean; when: SendWhen | undefined } | null>(null);
   const [uploading, setUploading] = useState(false);
   // The synchronous twin of `uploading`. State lands on the next render, so two pastes in the same
   // tick (a double-fired paste event, a jittery long-press) both read `uploading === false` and both
@@ -1606,7 +1608,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       }
       // A resend makes no offer: an offer would carry the row's text, which may be masked.
       const offered = reading.offers.length > 0 && resend === undefined;
-      setProtocolOffer(offered ? { text: t, isDraft, rowsHash: reply.rowsHash, offers: reading.offers, capAck: reading.cap !== null } : null);
+      setProtocolOffer(offered ? { text: t, isDraft, rowsHash: reply.rowsHash, offers: reading.offers, capAck: reading.cap !== null, when } : null);
       const refusal = readingRefusal(reading);
       setSendRefusal(
         returnedDraft && reading.note === "draft" ? { ...refusal, sentence: translate("composer.protocol.draftIsReturned") } : refusal,
@@ -1659,7 +1661,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     // ahead only while the screen still hashes the same. After the cap's notice the commit is the extra
     // confirm: it carries `capAck` (M56 spec 09).
     const seen = offer === "commit" || offer === "submit" || offer === "discard" ? held.rowsHash : null;
-    void sendThroughProtocol(words, held.isDraft, mode, seen, offer === "commit" && held.capAck);
+    // A steer goes on through Replace and Add to it only: the other offers act on what the box holds.
+    const when = offer === "replace" || offer === "append" ? held.when : undefined;
+    void sendThroughProtocol(words, held.isDraft, mode, seen, offer === "commit" && held.capAck, undefined, when);
   }
 
   // Gate the composer's Send through the destructive-input confirm: a matching command arms the

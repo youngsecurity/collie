@@ -52,3 +52,15 @@ Testers on OMP 18.6.1 and 18.12.6 (omp gang, 2026-10-25, reports 03 and 07) foun
 
 The rule now (`tickHolds`): such a command goes on two free polls after a poll read the turn, as before. When only its own hold read the turn, it goes on two free polls in a row at least two seconds apart (`DRAFT_LEFT_MS`, the rule a walky talky draft hold uses). With no turn read since the last release, it takes the quiet rule every other held send takes: five free polls over ten seconds. A free poll means an idle turn, no modal and an empty box. It still never goes while a poll reads the turn, and its own run reads the turn again before any key, so a turn that is still running refuses it and it goes back to its place. A command the profile never holds (`neverHeld`) is still refused during a turn.
 
+
+## Addendum, 2026-11-30: a steer goes on through Replace and Add to it
+
+Status is unchanged: **Accepted**. Nothing above this line is rewritten. Decision 3 says a steer runs the same draft check as a send, and it does: a box that holds a draft refuses the steer `draft_present` and offers Add to it, Replace and Cancel. The gap was the offer. The phone sent Replace and Add to it without `when`, and the bridge refused `when: "steer"` on any mode but `send`. So a person who chose Steer and then tapped Replace got a queued send, with nothing on screen to say the steer was gone. Receipts on this fork show it on pi 1.6.0 (2026-11-27, seven refusals and four offers on one pane; 2026-11-30, one more): each time the text arrived as a `Follow-up:` row.
+
+The rule now:
+
+- **The phone** keeps the refused send's `when` with its offers. Replace and Add to it carry it; Submit, Discard and the commit of a confirmed screen act on what the box holds and never do.
+- **The bridge** takes `when: "steer"` on `send`, `replace` and `append`. After Replace has emptied the box, or with the draft Add to it joins, `gateSteer` decides on the same read the text goes in on: a turn read running over a found box steers, anything else is the plain send it was before. The witness reads the whole box, so Add to it is confirmed by the draft and the added text together.
+- **A command still never steers.** A Replace whose text starts with a reserved lead is refused `steer_unsupported` before any read, and its draft stays. Add to it on a draft that is a command keeps the queue key (or the turn refusal the harness already had): the steer key would run the command instead of adding to the turn.
+
+Not measured live: a Replace or Add to it steer on a phone. The tests replay the lab's pi captures (`pi--v130-steer-typed`, `pi--v130-steer-after`) with a draft in the box, and a Codex pane for the command guard.
