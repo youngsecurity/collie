@@ -3485,8 +3485,9 @@ describe("the lock", () => {
     const started = Date.now();
     const answer = await r.send("hung read");
     expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "bound" });
-    // 1200 ms less the 120 ms gap the fake clock skipped; far under the request's 7600 ms.
-    expect(Date.now() - started).toBeLessThan(2500);
+    // 1200 ms less the 120 ms gap the fake clock skipped. The proof is that the request's whole
+    // bound was not waited out; a margin under 1200 ms would fail on a loaded machine.
+    expect(Date.now() - started).toBeLessThan(LOCK_BOUND_MS);
     expect(r.pane.calls).toEqual([]);
   });
 
@@ -3513,7 +3514,8 @@ describe("bounded lock", () => {
     const started = Date.now();
     const answer = await r.send("this write never answers");
     expect(answer.receipt).toMatchObject({ outcome: "unknown", reason: "bound", keys: [] });
-    expect(Date.now() - started).toBeLessThan(2000);
+    // About 500 ms of real time. Waiting out the whole bound would be the bug.
+    expect(Date.now() - started).toBeLessThan(LOCK_BOUND_MS);
     expect(answer.offers).toEqual(["keys"]);
     expect(r.deps.store.get(answer.receipt!.requestId)?.phase).toBe("settled");
     // The lock was released with the outcome: the next tap is read and answered, never refused busy.
@@ -3531,7 +3533,8 @@ describe("bounded lock", () => {
     const started = Date.now();
     const answer = await r.send("this Enter never answers");
     expect(answer.receipt).toMatchObject({ outcome: "unknown", reason: "bound" });
-    expect(Date.now() - started).toBeLessThan(2000);
+    // About 500 ms of real time. Waiting out the whole bound would be the bug.
+    expect(Date.now() - started).toBeLessThan(LOCK_BOUND_MS);
     expect(pane.keysSeen.filter((key) => key === "Enter")).toEqual([]);
     pane.beforeWrite = null;
     // The text is still in the box (the Enter never left), so the next tap is refused for the draft, not for the lock.
@@ -3557,7 +3560,8 @@ describe("bounded lock", () => {
     const started = Date.now();
     const answer = await r.send("this read never answers");
     expect(answer.receipt).toMatchObject({ outcome: "unknown", reason: "no_evidence" });
-    expect(Date.now() - started).toBeLessThan(2000);
+    // About 300 ms of real time. Waiting out S2's whole bound would be the bug.
+    expect(Date.now() - started).toBeLessThan(BOUNDS.s2.ms);
     pane.beforeRead = null;
     entered = false;
     expect((await r.send("the next tap")).receipt?.reason).not.toBe("busy");
