@@ -233,9 +233,9 @@ additional checks, not permission to skip local release validation. Upstream's a
 publishing gate and binary payload matrix are not adopted here.
 
 **Triage also runs in Actions.** Path labels need no model key. If `OPENROUTER_API_KEY` is absent,
-the classifier explicitly skips its API call, adds `needs triage`, and summarizes the manual
-labeling path. Configure the secret and dispatch Triage with an item number to classify later.
-Configured classifier errors and label API failures remain red. PR triage executes only the
+the classifier explicitly skips its API call, says so in the run summary, and adds no label.
+Configure the secret and dispatch Triage with an item number to classify later. Configured
+classifier errors and label API failures add `needs triage` and remain red. PR triage executes only the
 trusted base checkout under `pull_request_target`, never PR head code.
 
 `scripts/check-tag.sh` checks this: with no arguments it asks whether the version the repo currently
