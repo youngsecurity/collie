@@ -1171,14 +1171,15 @@ function detachOnto(deps: UpdateDeps, git: (args: readonly string[]) => number, 
  * which Herdr REFUSES `plugin install` ("already linked from a local path"), taking away the
  * reinstall that is the operator's only other way to refresh (ADR 0006).
  */
-export function refreshRegistry(deps: UpdateDeps, at: string = deps.ctx.root): void {
+export function refreshRegistry(deps: UpdateDeps, at: string = deps.ctx.root, owner: string = deps.ctx.root): void {
   // `at` is the path Herdr should register, which on a STAGED checkout is the `current` symlink —
   // so a plugin action always runs the version that is live, not the one that happened to be live
-  // when the link was made. Whether we may re-link at all is still decided from the checkout we are
-  // running in: `git -C <current>` resolves into a detached worktree, which would read as managed
-  // and skip the very re-link the staged path needs.
+  // when the link was made. Whether we may re-link at all is decided from `owner`, the checkout that
+  // owns the install: on a staged update that is the install root. Neither `current` nor the running
+  // `versions/<old>` may answer it: both are detached worktrees by design, so they would always read
+  // as managed and skip the very re-link the staged path needs (#166).
   if (deps.exec.which("herdr") === null) return;
-  if (isManagedCheckout(deps.exec, deps.ctx.root)) {
+  if (isManagedCheckout(deps.exec, owner)) {
     deps.io.out(
       "note: Herdr-managed install — registry left alone (re-linking would block `herdr plugin install`)",
     );
@@ -3083,7 +3084,7 @@ async function rollbackCheckout(deps: UpdateDeps, layout: BinaryLayout): Promise
     deps.io.err(`error: ${target.dir} did not come up — rolled forward to ${at.dir} again. Nothing was changed.`);
     return EXIT.FAIL;
   }
-  refreshRegistry(deps, layout.currentLink);
+  refreshRegistry(deps, layout.currentLink, layout.installRoot);
   deps.io.out(`✓ rolled back to ${target.version}`);
   noteRollback(deps, at.version);
   syncSkill(deps, collieBinary(layout.currentLink, deps.host), false);
@@ -3673,7 +3674,7 @@ async function runApply(deps: UpdateDeps, a: ApplyArgs): Promise<number> {
       if (!underVersions(deps.ctx.root, deps.host)) {
         republishName(deps, deps.host.path.join(layout.versionsDir, a.to), collieBinary(deps.ctx.root, deps.host));
       }
-      refreshRegistry(deps, layout.currentLink);
+      refreshRegistry(deps, layout.currentLink, layout.installRoot);
     }
     const verb = a.rollback === true ? "rolled back" : a.switch === true ? "went back" : "updated";
     deps.io.out(`✓ ${verb} to ${a.version === "" ? a.to : a.version}`);
