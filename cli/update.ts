@@ -1185,8 +1185,15 @@ export function refreshRegistry(deps: UpdateDeps, at: string = deps.ctx.root, ow
     );
     return;
   }
-  const r = deps.exec.capture("herdr", ["plugin", "link", at]);
-  if (r.found && r.code === 0) {
+  // A herdr that cannot even start throws from spawnSync rather than answering; best-effort means it
+  // still only prints the manual step (a staged rollback has already flipped and restarted by now).
+  let r: ExecResult | null = null;
+  try {
+    r = deps.exec.capture("herdr", ["plugin", "link", at]);
+  } catch {
+    r = null;
+  }
+  if (r !== null && r.found && r.code === 0) {
     deps.io.out("herdr registry refreshed (re-linked) — new actions are invokable now");
     return;
   }

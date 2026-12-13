@@ -931,6 +931,14 @@ describe("refreshRegistry", () => {
     expect(h.exec.calls).toContain(`herdr plugin link ${INSTALL}/current`);
   });
 
+  test("a herdr that cannot even start never fails a staged update; it prints the manual re-link", () => {
+    // Bun's spawnSync throws (ENOENT) for an executable whose interpreter is missing.
+    const cannotStart = { perCall: (): never => { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); } };
+    const h = harness({ answers: [...MANAGED, installHead({ code: 0, stdout: "refs/heads/main\n" }), ["herdr plugin link", cannotStart]] });
+    expect(() => refreshRegistry(h.deps, `${INSTALL}/current`, INSTALL)).not.toThrow();
+    expect(h.io.stdout.join("\n")).toContain(`run: herdr plugin link "${INSTALL}/current"`);
+  });
+
   test("never re-links a staged Herdr-managed install (#166)", () => {
     const h = harness({ answers: [...LINKED, installHead({ code: 1 })] });
     refreshRegistry(h.deps, `${INSTALL}/current`, INSTALL);
