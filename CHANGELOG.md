@@ -37,6 +37,10 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 ## [Unreleased]
 
+### Fixed
+
+- **An update re-links Herdr to the new version.** On a staged install (`versions/` and `current`) linked with `herdr plugin link`, an update left Herdr registered to the old version, so the next Herdr action ran the old code and a Herdr restart brought the old bridge back. The update now asks the install root, not the running version directory, whether it may re-link. A Herdr-managed install is still never re-linked (#166).
+
 ## [1.24.2+ys.4] - 2026-12-02
 
 ### Fixed

@@ -71,7 +71,7 @@ test("published notes are checked against the pinned release changelog", () => {
 	]);
 });
 
-test("triage explicitly selects manual triage without weakening configured failures", () => {
+test("triage labels nothing without a key, and still labels and stays red on a configured failure", () => {
 	expect(workflow("triage")).toMatchObject({
 		jobs: {
 			classify: {
@@ -79,7 +79,8 @@ test("triage explicitly selects manual triage without weakening configured failu
 					{ uses: "actions/checkout@v7" },
 					expect.objectContaining({ id: "key", env: { OPENROUTER_API_KEY: "${{ secrets.OPENROUTER_API_KEY }}" } }),
 					expect.objectContaining({ name: "Classify and label", if: "steps.key.outputs.configured == 'true'", run: "node .github/scripts/triage.mjs" }),
-					expect.objectContaining({ name: "Fall back to manual triage", if: "failure() || steps.key.outputs.configured == 'false'" }),
+					expect.objectContaining({ name: "Note the classifier is off", if: "steps.key.outputs.configured == 'false'" }),
+					expect.objectContaining({ name: "Fall back to manual triage", if: "failure()" }),
 				]),
 			},
 		},
@@ -100,23 +101,29 @@ test("key detection reports only presence, never the secret", () => {
 	}
 });
 
-test("manual triage labels and explains the absent-key path", () => {
+test("without a key the run explains itself and labels nothing", () => {
+	const script = runStep("triage", "classify", "Note the classifier is off");
+	expect(script).not.toContain("gh ");
+	const result = shell(`gh() { printf 'gh %s\\n' "$*"; }\n${script}`, { NUMBER: "12", GITHUB_REPOSITORY: "owner/repo" });
+	expect(result.code).toBe(0);
+	expect(result.stdout).not.toContain("needs triage");
+	expect(result.stdout).not.toContain("gh ");
+	expect(result.stdout).toContain("classifier was not run and no label was added");
+	expect(result.stdout).toContain("dispatch Triage");
+});
+
+test("a configured failure labels needs triage and explains the manual path", () => {
 	const script = runStep("triage", "classify", "Fall back to manual triage");
-	const result = shell(`gh() { printf '%s\\n' "$*"; }\n${script}`, {
-		NUMBER: "12", CONFIGURED: "false", GITHUB_REPOSITORY: "owner/repo",
-	});
+	const result = shell(`gh() { printf '%s\\n' "$*"; }\n${script}`, { NUMBER: "12", GITHUB_REPOSITORY: "owner/repo" });
 	expect(result.code).toBe(0);
 	expect(result.stdout).toContain("repos/owner/repo/issues/12/labels -X POST -f labels[]=needs triage");
-	expect(result.stdout).toContain("classifier was not run");
+	expect(result.stdout).toContain("Automated triage failed");
 	expect(result.stdout).toContain("apply labels manually");
-	expect(result.stdout).toContain("dispatch Triage");
 });
 
 test("manual labeling API failure stays red", () => {
 	const script = runStep("triage", "classify", "Fall back to manual triage");
-	const result = shell(`gh() { return 22; }\n${script}`, {
-		NUMBER: "12", CONFIGURED: "false", GITHUB_REPOSITORY: "owner/repo",
-	});
+	const result = shell(`gh() { return 22; }\n${script}`, { NUMBER: "12", GITHUB_REPOSITORY: "owner/repo" });
 	expect(result.code).toBe(22);
 	expect(result.stdout).not.toContain("Added");
 });

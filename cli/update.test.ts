@@ -917,6 +917,35 @@ describe("refreshRegistry", () => {
     expect(h.io.stdout.join("\n")).toContain("re-linked");
   });
 
+  // A staged update runs from `versions/<old>`, a detached worktree by design. Whether Herdr may be
+  // re-linked is the install root's question, not the running version's (#166).
+  const INSTALL = "/inst";
+  const installHead = (answer: Partial<{ code: number; stdout: string }>): NonNullable<Scripted["answers"]>[number] => [
+    `git -C ${INSTALL} symbolic-ref -q HEAD`,
+    answer,
+  ];
+
+  test("re-links a staged linked install from its detached version directory (#166)", () => {
+    const h = harness({ answers: [...MANAGED, installHead({ code: 0, stdout: "refs/heads/main\n" })] });
+    refreshRegistry(h.deps, `${INSTALL}/current`, INSTALL);
+    expect(h.exec.calls).toContain(`herdr plugin link ${INSTALL}/current`);
+  });
+
+  test("a herdr that cannot even start never fails a staged update; it prints the manual re-link", () => {
+    // Bun's spawnSync throws (ENOENT) for an executable whose interpreter is missing.
+    const cannotStart = { perCall: (): never => { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); } };
+    const h = harness({ answers: [...MANAGED, installHead({ code: 0, stdout: "refs/heads/main\n" }), ["herdr plugin link", cannotStart]] });
+    expect(() => refreshRegistry(h.deps, `${INSTALL}/current`, INSTALL)).not.toThrow();
+    expect(h.io.stdout.join("\n")).toContain(`run: herdr plugin link "${INSTALL}/current"`);
+  });
+
+  test("never re-links a staged Herdr-managed install (#166)", () => {
+    const h = harness({ answers: [...LINKED, installHead({ code: 1 })] });
+    refreshRegistry(h.deps, `${INSTALL}/current`, INSTALL);
+    expect(h.io.stdout.join("\n")).toContain("registry left alone");
+    expect(h.exec.calls.some((c) => c.includes("plugin link"))).toBe(false);
+  });
+
   test("is best-effort: no herdr, or a herdr that refuses, never fails the update", () => {
     const none = harness({ absent: ["herdr"], answers: LINKED });
     refreshRegistry(none.deps);

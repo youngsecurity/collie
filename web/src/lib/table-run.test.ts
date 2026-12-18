@@ -273,7 +273,9 @@ describe("tableRuns — the empty result", () => {
 describe("tableRuns — the whole pane corpus", () => {
   const DIR = join(import.meta.dirname, "..", "fixtures", "panes");
 
-  it("claims real tables and nothing else across every committed capture", () => {
+  // It parses every capture in the corpus (over 1,100 files): about a second alone, but over the
+  // 5 s default when the full suite shares a busy machine (6.0 s on 2026-12-02, load 13 on 6 cores).
+  it("claims real tables and nothing else across every committed capture", { timeout: 30_000 }, () => {
     const claimed: string[] = [];
     for (const file of readdirSync(DIR).filter((f) => f.endsWith(".txt"))) {
       const agent = file.split("--")[0]!;

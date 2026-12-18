@@ -3417,6 +3417,28 @@ describe("the offers as new requests", () => {
   });
 });
 
+/**
+ * The real timers that fire while `run` is awaited, by the delay each was set with. A hung
+ * multiplexer call is cut by one such timer, set to the step's budget left on the rig's fake
+ * clock, so its delay is exact on any machine. Wall time is not: a loaded host stretches it.
+ */
+async function firedTimers<T>(run: () => Promise<T>): Promise<{ result: T; fired: number[] }> {
+  const fired: number[] = [];
+  const real = globalThis.setTimeout;
+  // SAFETY: the wrapper takes the callback, delay and arguments setTimeout takes and returns what the
+  // real setTimeout returns; only Bun's overloaded typing needs the cast.
+  const spy = spyOn(globalThis, "setTimeout").mockImplementation(((fn: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) =>
+    real(() => {
+      fired.push(ms ?? 0);
+      fn(...args);
+    }, ms)) as typeof setTimeout);
+  try {
+    return { result: await run(), fired };
+  } finally {
+    spy.mockRestore();
+  }
+}
+
 describe("the lock", () => {
   test("a second request on the same pane while one runs is refused busy", async () => {
     const { pane, protocol } = rig();
@@ -3482,11 +3504,10 @@ describe("the lock", () => {
   test("an S0 read that hangs is cut at S0's bound, not the request's", async () => {
     const r = rig();
     r.pane.beforeRead = (_p, n) => (n === 2 ? new Promise<void>(() => undefined) : undefined);
-    const started = Date.now();
-    const answer = await r.send("hung read");
+    const { result: answer, fired } = await firedTimers(() => r.send("hung read"));
     expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "bound" });
-    // 1200 ms less the 120 ms gap the fake clock skipped; far under the request's 7600 ms.
-    expect(Date.now() - started).toBeLessThan(2500);
+    // Cut at S0's bound: its 1200 ms less the 120 ms gap the fake clock skipped, never the request's 7600 ms.
+    expect(fired).toEqual([BOUNDS.s0.ms - 120]);
     expect(r.pane.calls).toEqual([]);
   });
 
@@ -3510,10 +3531,10 @@ describe("bounded lock", () => {
     const pane = new FakePane();
     const r = rig({ pane });
     pane.beforeWrite = (_p, what) => (what.includes("this write never answers") ? hangNearTheBound(r.clock) : undefined);
-    const started = Date.now();
-    const answer = await r.send("this write never answers");
+    const { result: answer, fired } = await firedTimers(() => r.send("this write never answers"));
     expect(answer.receipt).toMatchObject({ outcome: "unknown", reason: "bound", keys: [] });
-    expect(Date.now() - started).toBeLessThan(2000);
+    // Cut at the request's bound: the 500 ms the hang left, less S0's 120 ms on the fake clock.
+    expect(fired).toEqual([380]);
     expect(answer.offers).toEqual(["keys"]);
     expect(r.deps.store.get(answer.receipt!.requestId)?.phase).toBe("settled");
     // The lock was released with the outcome: the next tap is read and answered, never refused busy.
@@ -3528,10 +3549,10 @@ describe("bounded lock", () => {
     const pane = new FakePane();
     const r = rig({ pane });
     pane.beforeWrite = (_p, what) => (what === "keys:Enter" ? hangNearTheBound(r.clock) : undefined);
-    const started = Date.now();
-    const answer = await r.send("this Enter never answers");
+    const { result: answer, fired } = await firedTimers(() => r.send("this Enter never answers"));
     expect(answer.receipt).toMatchObject({ outcome: "unknown", reason: "bound" });
-    expect(Date.now() - started).toBeLessThan(2000);
+    // Cut at the request's bound: the 500 ms the hang left, less the steps before Enter on the fake clock.
+    expect(fired).toEqual([300]);
     expect(pane.keysSeen.filter((key) => key === "Enter")).toEqual([]);
     pane.beforeWrite = null;
     // The text is still in the box (the Enter never left), so the next tap is refused for the draft, not for the lock.
@@ -3554,10 +3575,10 @@ describe("bounded lock", () => {
       clock.now += 2700;
       return new Promise<void>(() => undefined);
     };
-    const started = Date.now();
-    const answer = await r.send("this read never answers");
+    const { result: answer, fired } = await firedTimers(() => r.send("this read never answers"));
     expect(answer.receipt).toMatchObject({ outcome: "unknown", reason: "no_evidence" });
-    expect(Date.now() - started).toBeLessThan(2000);
+    // Cut at S2's bound: the 300 ms the hang left of its 3000 ms, less the gap before the read on the fake clock.
+    expect(fired).toEqual([220]);
     pane.beforeRead = null;
     entered = false;
     expect((await r.send("the next tap")).receipt?.reason).not.toBe("busy");
