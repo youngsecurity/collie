@@ -37,9 +37,11 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 ## [Unreleased]
 
+## [1.24.3+ys.1] - 2026-12-23
+
 ### Changed
 
-- **Collie adopts upstream 1.24.3 while keeping the fork's safeguards.** Import upstream's two fixes: Codex at Ultra effort no longer blocks sends from the phone (its `»` prompt glyph now counts beside `›`), and a slow release download is no longer cut off at 20 seconds (it stops only after 60 seconds without bytes, or 30 minutes in total). The fork ships source-only and downloads no release asset, so the download fix has no effect here. The fork keeps its version line, the Herdr 0.8.0 minimum and source-only publication ([adoption record](./docs/adoption/v1.24.3.md)) (#122).
+- **Collie adopts upstream 1.24.3 while keeping the fork's safeguards.** Import upstream's two fixes: Codex at Ultra effort no longer blocks sends from the phone (its `»` prompt glyph now counts beside `›`), and a slow release download is no longer cut off at 20 seconds (it stops only after 60 seconds without bytes, or 30 minutes in total). The fork ships source-only and downloads no release asset, so the download fix has no effect here. The fork keeps its version line, the Herdr 0.8.0 minimum and source-only publication ([adoption record](./docs/adoption/v1.24.3.md)). Closes #122. ([ea183f51](https://github.com/youngsecurity/collie/commit/ea183f51))
 
 ## [1.24.2+ys.5] - 2026-12-20
 
