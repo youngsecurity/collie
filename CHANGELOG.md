@@ -37,6 +37,12 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 ## [Unreleased]
 
+## [1.24.3+ys.1] - 2026-12-23
+
+### Changed
+
+- **Collie adopts upstream 1.24.3 while keeping the fork's safeguards.** Import upstream's two fixes: Codex at Ultra effort no longer blocks sends from the phone (its `»` prompt glyph now counts beside `›`), and a slow release download is no longer cut off at 20 seconds (it stops only after 60 seconds without bytes, or 30 minutes in total). The fork ships source-only and downloads no release asset, so the download fix has no effect here. The fork keeps its version line, the Herdr 0.8.0 minimum and source-only publication ([adoption record](./docs/adoption/v1.24.3.md)). Closes #122. ([ea183f51](https://github.com/youngsecurity/collie/commit/ea183f51))
+
 ## [1.24.2+ys.5] - 2026-12-20
 
 ### Fixed
@@ -348,8 +354,33 @@ They describe upstream releases, dates, assets and validation, not releases of t
 The 1.17.0 adoption is recorded under **Unreleased** above; earlier adoptions have their own fork entries.
 Upstream issue numbers and commit links in this historical text refer to `AltanS/collie`.
 
-The following 1.21.1 through 1.24.2 notes preserve upstream history, including urgency and
+The following 1.21.1 through 1.24.3 notes preserve upstream history, including urgency and
 upstream-only publication and rehearsal policies. They do not declare fork releases or gates.
+## Upstream [1.24.3] - 2026-10-29
+
+A bugfix release, not urgent. You need it if you update Collie over a slow link, or if you run Codex at Ultra effort.
+
+### Fixed
+
+- **Codex at Ultra effort no longer blocks sends from the phone.** Codex 0.164 and 0.165 draw the
+  composer prompt as `»` at Ultra effort and as `›` at Max. Both readers knew only `›`, so Collie
+  could not find the input box and asked you to confirm a send by hand. Both glyphs now count, in
+  the Codex profile and in the Codex reader. The reader keeps one list of the two glyphs, and a test
+  checks that the profile spells the same pair. A numbered option row is still not a prompt. (#615)
+  Thanks @Skydev0h for the diagnosis.
+- **An update no longer fails because the release download is slow.** The release download had a 20
+  second total deadline, so on a link under about 23 Mbit/s the 57 MB asset timed out and Collie said
+  it could not reach github.com. The download now stops only when no bytes arrive for 60 seconds, and
+  the error then says the download stalled, with how much had arrived. Connecting and the small release
+  lookups keep their 20 second limit. If your update already fails with "could not reach github.com",
+  run `curl -fsSL https://colliepwa.dev/install.sh | COLLIE_TAG=v1.24.3 sh` once by hand (the Stable
+  patch that carries this fix); after that updates work from the phone again, on Stable and on Edge.
+  ([#613](https://github.com/AltanS/collie/issues/613)) Thanks @mglasner for the diagnosis.
+- **A very slow release download now ends after 30 minutes instead of trickling on.** A server that
+  sends a few bytes just inside each 60 second window never counts as stalled, so the download has a
+  total cap of 30 minutes (about 32 KB/s for the 57 MB asset). The error says the download took longer
+  than 30 minutes and how much had arrived, and nothing is changed. ([#613](https://github.com/AltanS/collie/issues/613))
+
 ## Upstream [1.24.2] - 2026-10-28
 
 **Urgent.** A slow disk could end a send "typed, not submitted". Also fixed: slash commands under a live widget, pi on WSL, the Update tap.
