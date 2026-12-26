@@ -23,7 +23,7 @@ import type { BeltIntent } from "@/lib/belt-intent";
 import { splitLines } from "@/lib/blocks";
 import { stopFor } from "@/lib/harness-bar";
 import { t } from "@/lib/i18n";
-import { useMuxCapability } from "@/lib/mux-capability";
+import { paneSessionLog, useMuxCapability } from "@/lib/mux-capability";
 import { useOperatorCommands } from "@/lib/operator-config";
 import { paneGitHead } from "@/lib/git-head";
 import { paneName } from "@/lib/pane-name";
@@ -170,13 +170,13 @@ export function PaneColumnBody({
   const dash = useDashPrefs();
   const { prefs } = useDisplayPrefs();
   const operatorCommands = useOperatorCommands();
-  const sessionLog = useMuxCapability("agentSessionRef", scope);
+  const sessionLog = paneSessionLog(useMuxCapability("agentSessionRef", scope), pane.hasSession);
   const gridless = !useMuxCapability("paneGrid", scope).capable;
   const isShell = pane.kind === "shell";
   // The body the device would draw for this pane, by the pane view's own first test: Chat where the
   // pane has a session to read and the device chose Chat (or the pane has no screen at all).
   const chat = !isShell && sessionLog.capable && pane.hasSession === true && (gridless || dash.prefs.paneView === "chat");
-  const feed = useChatWindow({ paneId: pane.paneId, scope, enabled: chat, seen: false });
+  const feed = useChatWindow({ paneId: pane.paneId, scope, instance: pane.instance, enabled: chat, seen: false });
   const screenText = usePaneScreen(pane.paneId, scope, !chat && !gridless);
   const lines = useMemo(() => (screenText === null ? [] : splitLines(parseAnsi(screenText))), [screenText]);
   const listRef = useRef<ChatMessageListHandle>(null);
