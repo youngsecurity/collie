@@ -37,9 +37,11 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 ## [Unreleased]
 
+## [1.25.6+ys.1] - 2026-12-26
+
 ### Changed
 
-- **Collie adopts upstream 1.25.6 while keeping the fork's safeguards.** Import upstream 1.25.0 through 1.25.6. Collie can drive the new Herdr core (`herdr-core`) as its terminal host, and picks it only on a machine with no Herdr TUI. `collie doctor` says whether sends reach each agent program and lists held sends. `collie status` names the multiplexer and counts what this Collie serves, and `collie sessions` and `collie mux list` are new. On the phone: a Zoom button for pane output, photo edit and preview before attach, line comments in Changes, pictures in Chat, and a count of blocked panes on the app icon. Chat and History arrive for Antigravity and dsh-tui. The seven patch releases fix sends to Claude Code, Codex, pi, Hermes, Cursor and Muse. On Windows `collie start` now publishes the tailnet front door, so `collie doctor` names `collie serve` there as on every host. The fork keeps its version line, the Herdr 0.8.0 minimum, optional pairing that is on by default, the update gate and source-only publication ([adoption record](./docs/adoption/v1.25.6.md)). Closes #123, #124, #125, #126, #127 and #128.
+- **Collie adopts upstream 1.25.6 while keeping the fork's safeguards.** Import upstream 1.25.0 through 1.25.6. Collie can drive the new Herdr core (`herdr-core`) as its terminal host, and picks it only on a machine with no Herdr TUI. `collie doctor` says whether sends reach each agent program and lists held sends. `collie status` names the multiplexer and counts what this Collie serves, and `collie sessions` and `collie mux list` are new. On the phone: a Zoom button for pane output, photo edit and preview before attach, line comments in Changes, pictures in Chat, and a count of blocked panes on the app icon. Chat and History arrive for Antigravity and dsh-tui. The seven patch releases fix sends to Claude Code, Codex, pi, Hermes, Cursor and Muse. On Windows `collie start` now publishes the tailnet front door, so `collie doctor` names `collie serve` there as on every host. The fork keeps its version line, the Herdr 0.8.0 minimum, optional pairing that is on by default, the update gate and source-only publication ([adoption record](./docs/adoption/v1.25.6.md)). Closes #123, #124, #125, #126, #127 and #128. ([c01ac9f0](https://github.com/youngsecurity/collie/commit/c01ac9f0))
 
 ## [1.24.3+ys.1] - 2026-12-23
 
