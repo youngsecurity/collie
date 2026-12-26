@@ -129,6 +129,17 @@ harness lab require separate authorization for model calls and scratch agent pro
 keeps the tag checker independent of installed harness versions. Do not install a nightly runner,
 spend model credits, or require Windows VM evidence as part of source-only publication.
 
+   **Every tag, a patch tag too, also runs the legs on herdr-core** (M79, replay, no model turn on
+   recorded versions): the solo leg on the core, `make browser-leg DIR=<release worktree>
+   MUX=herdr-core` (about 30 minutes; that target also runs the crew leg after it, with both machines
+   on the core), and the crew leg with its member on the core, `make browser-leg-crew DIR=<release
+   worktree> MUX=herdr,herdr-core` (the lead on Herdr, the member on the core, about 4 minutes). The
+   same rule holds: every core case passes on the first tap, and a case that failed or was not reached
+   holds the tag. **On the core a red Claude case cascades:** Claude's recordings replay as one ordered
+   session, so after the first red Claude case every later Claude case fails on a recording mismatch,
+   and only the first one says anything about the core. The limits that remain are in `HC_API.md`
+   ("What stays an upstream ask") and in the rig README ("On herdr-core").
+
 **A PR from a fork is the exception: leave all four files alone.** Bump nothing, add no CHANGELOG
 line — send the functional commits only. The version is the maintainer's to pick, because it depends
 on what else lands in the same release and on which axis the *sum* of those changes sits; a bump
@@ -154,7 +165,8 @@ it as part of the change, not after**:
 
 **Upstream's docs website follows upstream releases.** This fork's `release.yml` only verifies
 manual publication; it does not notify or publish to colliepwa.dev. An upstream doc-only fix still
-needs an upstream release or a manual website sync against the intended upstream ref.
+needs an upstream release or upstream's docs line. `scripts/docs-line.ts` came in with upstream 1.25
+and pushes a `docs/<tag>` branch for upstream's site to quote. Do not run it on this fork.
 
 - `scripts/check-version.sh` runs inside `collie build` (a release can't build while versions
   disagree).
@@ -421,7 +433,8 @@ component, not a spec. On 2026-10-17 the specs that did not pass that test moved
   model turns (about 5 minutes and a few cents a run), and it never runs in CI. On this fork it is
   optional and requires separate authorization, never a release or merge gate. Beside it runs **the
   crew leg** (`-c e2e/rig/crew.config.ts`): the same phone against a lead and a member, for the walky
-  talky cases that need a crew; upstream runs both nightly and before every tag, this fork does not. No nightly runner
+  talky cases that need a crew; upstream runs both nightly and before every tag, and since 1.25 also
+  on herdr-core (`MUX=herdr-core`). This fork does not. No nightly runner
   is installed by adoption. Unit tests do not prove behavior on a live agent; report that limitation
   rather than claiming the imported upstream evidence as a fork rehearsal.
 
@@ -525,7 +538,8 @@ lint guard, the crew-wire guard or the `flake.lock` guard.
   followed by `revalidator.revalidate()`. There is **no TanStack Query** — don't reintroduce it.
 - Routes (`web/src/router.tsx`): `/`, `/space/:spaceId`, `/settings` (an INDEX of four sections:
   `/settings/appearance`, `/settings/device`, `/settings/alerts`, `/settings/system`), `/pane/:paneId`,
-  `/pane/:paneId/history`, `/pane/:paneId/changes` and `/space/:spaceId/changes` (both matched as
+  `/pane/:paneId/history`, `/pane/:paneId/zoom` (the zoomed output, a child of the pane route,
+  so the pane stays mounted under it), `/pane/:paneId/changes` and `/space/:spaceId/changes` (both matched as
   `changes/*`, so the commit view `…/changes/commit` and a folder or file of the tree `…/changes/files`
   share the screen's route; the tree's root is `…/changes` itself, ADR 0083). The router
   instance is module-scoped so it keeps its location.
