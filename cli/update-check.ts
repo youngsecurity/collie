@@ -280,6 +280,14 @@ const PACKAGE_CHECK_ID = "package";
 /** The doctor rows that say sends do not arrive (cli/send-findings.ts): amber here even as an error. */
 const SENDS_CHECK_PREFIX = "sends-";
 
+/**
+ * The doctor row about a pane, not about this machine (cli/history.ts): amber here even as an error
+ * (this fork, issue 178). A pane the multiplexer labels as an agent while it runs something else,
+ * such as `hermes dashboard`, never reports a session. That hides History and Chat on that pane; it
+ * says nothing about whether this machine can take a new version.
+ */
+const PANE_CHECK = "agent-sessions";
+
 // ── Instance checks ──────────────────────────────────────────────────────────
 
 /**
@@ -315,8 +323,12 @@ export async function doctorCheck(deps: UpdateCheckDeps): Promise<PreflightCheck
   // or a profile that does not know the harness's new build. Holding the update back on it would keep
   // the machine on the version that cannot send. It is named by check id, like a crew error.
   const errors = findings.filter((f) => f.status === "error");
-  const sends = errors.filter((f) => isLocal(f) && f.check.startsWith(SENDS_CHECK_PREFIX)).map((f) => f.check);
-  const local = errors.filter((f) => isLocal(f) && !f.check.startsWith(SENDS_CHECK_PREFIX)).map((f) => f.check);
+  //
+  // A SECOND LOCAL ERROR IS AMBER: `agent-sessions` (this fork, issue 178; see PANE_CHECK).
+  const isSends = (f: Finding): boolean => f.check.startsWith(SENDS_CHECK_PREFIX);
+  const sends = errors.filter((f) => isLocal(f) && isSends(f)).map((f) => f.check);
+  const panes = errors.filter((f) => isLocal(f) && f.check === PANE_CHECK).map((f) => f.check);
+  const local = errors.filter((f) => isLocal(f) && !isSends(f) && f.check !== PANE_CHECK).map((f) => f.check);
   if (local.length > 0) {
     return red(
       "doctor",
@@ -339,10 +351,11 @@ export async function doctorCheck(deps: UpdateCheckDeps): Promise<PreflightCheck
   // the other behind a fault the operator then cannot see.
   const crew = errors.filter((f) => !isLocal(f)).map((f) => f.check);
   const notSent = sends.length === 0 ? "" : `; sends do not arrive: ${sends.join(", ")}, and an update may fix them`;
+  const noSession = panes.length === 0 ? "" : `; a pane reports no session: ${panes.join(", ")}, which does not stop an update`;
   if (crew.length > 0) {
-    return amber("doctor", `this machine can still update; the crew reports: ${crew.join(", ")}${notSent}`);
+    return amber("doctor", `this machine can still update; the crew reports: ${crew.join(", ")}${notSent}${noSession}`);
   }
-  if (sends.length > 0) return amber("doctor", `this machine can still update${notSent}`);
+  if (sends.length > 0 || panes.length > 0) return amber("doctor", `this machine can still update${notSent}${noSession}`);
   const warns = findings.filter((f) => f.status === "warn").map((f) => f.check);
   if (warns.length > 0) {
     return amber("doctor", `collie doctor warns about ${warns.join(", ")} — an update still proceeds`);

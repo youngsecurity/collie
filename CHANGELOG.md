@@ -42,6 +42,10 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 - **Collie adopts upstream 1.27.4 while keeping the fork's safeguards.** Import upstream 1.27.0 through 1.27.4. Upstream marks 1.27.4 urgent: omp's plan review and Codex's folder-trust and hook-trust prompts showed "Cannot read a dialog" on the phone and now get their buttons. Also new: each pane row shows its status, one notification per agent, a new default look, a composer that can open like a chat box, a printed image that opens in a sheet, larger tabs on tablets and foldables, `/slot/<n>` to reopen a browser tab on its pane, and `collie crew add` for several hosts in one run. Fixes cover sends under Claude Code's rating survey, long slash commands, Oh My Pi questions, and pi and Oh My Pi transcripts behind a symlinked home. The fork keeps its version line, the Herdr 0.8.0 minimum, optional pairing that is on by default, the loopback Host rule, the folder binding on Codex trust cards, the update gate and source-only publication ([adoption record](./docs/adoption/v1.27.4.md)). Closes #136, #138, #139, #140 and #141.
 - **The daily install ping is off unless you turn it on.** Upstream 1.27.0 added one anonymous ping a day to its own server, `ping.colliepwa.dev`, on by default. On this fork nothing is sent until you opt in with the Telemetry switch in Settings, `COLLIE_TELEMETRY=1` or `telemetry = true` in `config.toml`. Every off switch still wins, and what a ping carries is unchanged ([ADR 0176](./.adr/0176-on-this-fork-the-install-ping-is-opt-in.md)).
 
+### Fixed
+
+- **A pane with no session no longer blocks the Update button.** The Updates page refused with `collie doctor reports 1 problem: agent-sessions` whenever one agent pane had no conversation log. A pane that Herdr labels as an agent while it runs something else, such as the `hermes dashboard` web page, never has one, so the button stayed off for as long as that pane was open. The update check now treats this finding as a warning and still names it. `collie doctor` reports it as before. Closes #178.
+
 ## [1.26.4+ys.1] - 2026-12-27
 
 ### Changed
