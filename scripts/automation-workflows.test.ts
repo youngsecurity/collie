@@ -22,6 +22,12 @@ function runStep(name: string, job: string, step: string) {
 	return script;
 }
 
+// Git Bash takes /tmp from the temp folder of the first Git Bash process of the session and keeps
+// it while any such process runs. scripts/test-preload.ts gives each `bun test` run its own temp
+// folder and removes it, so on Windows a later bash can find /tmp gone and say so on stderr. That
+// line is about the runner, not about the script under test, so it is dropped. Nothing else is.
+const GIT_BASH_TMP_WARNING = /^bash(?:\.exe)?: warning: could not find \/tmp, please create!\r?\n/m;
+
 function shell(script: string, env: NodeJS.ProcessEnv = {}) {
 	// Actions uses appendable files. Git Bash has no /dev/fd/3, and Bun's captured
 	// stdout socket cannot be reopened for appending on POSIX either.
@@ -34,7 +40,7 @@ function shell(script: string, env: NodeJS.ProcessEnv = {}) {
 		const result = Bun.spawnSync(["bash", "-e", "-c", script], {
 			env: { ...process.env, GITHUB_OUTPUT: shellPath, GITHUB_STEP_SUMMARY: shellPath, ...env },
 		});
-		return { code: result.exitCode, stdout: result.stdout.toString() + readFileSync(output, "utf8"), stderr: result.stderr.toString() };
+		return { code: result.exitCode, stdout: result.stdout.toString() + readFileSync(output, "utf8"), stderr: result.stderr.toString().replace(GIT_BASH_TMP_WARNING, "") };
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

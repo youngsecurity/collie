@@ -15,6 +15,7 @@ import { useKeyboardOpen } from "@/hooks/use-keyboard";
 import { useSheetPull } from "@/hooks/use-sheet-pull";
 import { usePaneNavigation } from "@/components/pane-nav";
 import { tabCreateKey, useSpaceActions } from "@/hooks/use-spaces";
+import { shownStatus } from "@/lib/triage";
 import { useNav } from "@/hooks/use-nav";
 import { useDashPrefs, openForCount } from "@/hooks/use-dash-prefs";
 import { useAgentStart } from "@/hooks/use-agent-start";
@@ -97,7 +98,7 @@ import { sendText } from "@/lib/reply-action";
 import type { IntentId } from "@/lib/durable-control";
 import { RETURNED_CARD_DROPPED } from "@/lib/surface/send";
 import { PaneSettingsSheet } from "@/components/pane-settings-sheet";
-import { WalkyOpenProvider } from "@/components/walky-log";
+import { WalkyOpenProvider, WalkyPanesProvider, type WalkyPanes } from "@/components/walky-log";
 import { paneAddress, takeBackNote } from "@/lib/walky";
 import { WalkySheet } from "@/components/walky-sheet";
 import { CompactStripLabels, TAB_ROW_SQUARE_TAP_TARGET } from "@/components/ui/labelled-strip";
@@ -131,9 +132,12 @@ import { panesOfTab } from "@/lib/pane-ordinal";
 import { ExperimentalBadge } from "@/components/experimental-badge";
 import { paneSessionLog, useMuxCapability } from "@/lib/mux-capability";
 import { paneInRepo } from "@/lib/branch-off";
+import { paneSpace, repoNameOf } from "@/lib/spaces";
 import { useOptionalRootData } from "@/lib/route-data";
 import { hasJournalAdapter, reportsSessionOnFirstPrompt } from "@/lib/journal-agents";
 import { journalReadingOf, paneBody, type JournalReading } from "@/lib/chat-gate";
+import { useActiveTheme } from "@/lib/theme/store";
+import { zoomPillShown } from "@/lib/zoom-pill";
 import { paneRowKey, paneScope } from "@/lib/hosts";
 import { isLead, paneScopeKey } from "@/lib/scope";
 import { openReport, unreadDialogReport } from "@/lib/report/store";
@@ -348,7 +352,8 @@ export function AgentChat({
   // "New agent in a worktree" (ADR 0089, M48): offered for a pane whose space sits in a Git repo, read
   // off the root snapshot's spaces. The other two gates (the capability, the lead scope) are the
   // actions sheet's own. It goes to the New page on this pane's folder with the worktree switch on.
-  const rootSpaces = useOptionalRootData()?.workspaces;
+  const rootData = useOptionalRootData();
+  const rootSpaces = rootData?.workspaces;
   const branchOffOffered = agent !== undefined && rootSpaces !== undefined && paneInRepo(rootSpaces, agent.workspaceId);
   // Single display-prefs instance: the View controls (in <Composer>) write it, the mirror reads it.
   const {
@@ -395,7 +400,12 @@ export function AgentChat({
   // "collie-workspace › UI work" here: one pane, two names, and the reader had to work out they
   // were the same pane. The address did not vanish, it moved down one line, where an address belongs.
   const name = agent === undefined ? "" : paneName(agent);
-  const workspace = agent === undefined ? "" : panePlaceParts(agent, tabs).space;
+  // A pane in a linked worktree names its REPOSITORY here: Herdr's worktree slug is a random word that
+  // tells nobody which project it is (issue #666). A root checkout, or an older bridge that sends no
+  // repo facts, keeps the workspace's own name.
+  const paneSpaceRow = agent === undefined ? undefined : paneSpace(agent, rootSpaces);
+  const worktreeRepo = paneSpaceRow?.isWorktree === true ? repoNameOf(paneSpaceRow) : null;
+  const workspace = agent === undefined ? "" : (worktreeRepo ?? panePlaceParts(agent, tabs).space);
   // A durable program's own line under the title (WIRE.md 7.11). The header's second line is 12px and its
   // geometry is a stated sum (20 + 4 + 12), so the subtitle takes the line the workspace holds; the
   // workspace is still named by the line's tap target (`chat.header.openOverviewAria`).
@@ -477,6 +487,10 @@ export function AgentChat({
   const messagesSheet = agent !== undefined;
   const { lead: crewLead } = useCrew();
   const walkySelf = paneAddress(paneId, scope, crewLead, agent?.instance);
+  // The live panes a walky talky message names its sessions from, and the opener a name chip uses: the
+  // switcher's own (M80 spec 12). `switchToPane` is a hoisted function, and resolves the target's own host.
+  const walkyLive = useMemo(() => ({ panes: herd, lead: crewLead }), [herd, crewLead]);
+  const walkyPanes: WalkyPanes = { live: walkyLive, open: switchToPane };
   const openWalkyMessage = useCallback((id: string) => {
     setWalkyFocus(id);
     setDrawer("messages");
@@ -798,6 +812,8 @@ export function AgentChat({
   // Fold state for the "Switch pane" sheet's two long tails, shared with the dashboard so one
   // "hide the long tail" preference means the same thing in both places.
   const dash = useDashPrefs();
+  // The theme on screen: its `zoom` word is the fallback for the Zoom pill (lib/zoom-pill.ts).
+  const activeTheme = useActiveTheme();
   // Where the belt's Files button goes. The root of Files is the workspace's folder (ADR 0083), and a
   // pane that has `cd`-ed into a subfolder would land above where it works, so the tree opens ON the
   // pane's folder when that lies below the root. The root screen stays as it was when the pane sits
@@ -2239,7 +2255,7 @@ export function AgentChat({
                   aria-label={t("chat.header.openOverviewAria", {
                     workspace: agent.workspaceLabel,
                     status: t("chat.header.statusAria", {
-                      label: isShell ? t("status.shellBadge") : statusLabel(agent.status),
+                      label: isShell ? t("status.shellBadge") : statusLabel(shownStatus(agent)),
                     }),
                   })}
                   // The block's geometry is a rule that spans two files — this one states the line
@@ -2334,8 +2350,8 @@ export function AgentChat({
                         loses its suffix. */}
                     {!isShell && (
                       <StatusDot
-                        status={agent.status}
-                        label={statusLabel(agent.status)}
+                        status={shownStatus(agent)}
+                        label={statusLabel(shownStatus(agent))}
                         stale={connecting}
                         surface="bg-background"
                         backed
@@ -2704,7 +2720,13 @@ export function AgentChat({
             className={cn(
               mirrorGap,
               // `relative` anchors the floating terminal-draft notice's slot, the last child below.
-              "relative min-h-0 min-w-0 flex-1 border-t border-rule",
+              "relative min-w-0 flex-1 border-t border-rule",
+              // THE READING FLOOR (#667). The docked card below shrinks before this box does, so a tall
+              // card (an unread-dialog card carrying the whole pane) can never squeeze the chat to three
+              // lines under the floating tags. The floor is a share of the viewport, and `dvh` already
+              // follows the keyboard, so it is lower while the keyboard is up. On a tall screen the
+              // box is far above it and the floor changes nothing.
+              composing ? "min-h-[20dvh]" : "min-h-[30dvh]",
               mirrorFace.className,
             )}
             style={chatShown ? chatFace.style : mirrorFace.style}
@@ -2717,6 +2739,7 @@ export function AgentChat({
                 replies, so whether this device draws their stretches is read once, here. */}
             <StretchTextContext.Provider value={prefs.stretchText}>
             {chatShown ? (
+              <WalkyPanesProvider value={walkyPanes}>
               <WalkyOpenProvider open={messagesSheet ? openWalkyMessage : null} self={walkySelf}>
               <CardWaitingCtx.Provider value={questionNotes}>
                 <SessionStream
@@ -2776,6 +2799,7 @@ export function AgentChat({
                 />
               </CardWaitingCtx.Provider>
               </WalkyOpenProvider>
+              </WalkyPanesProvider>
             ) : (
             <ChatMessageList
               ref={listRef}
@@ -3257,6 +3281,7 @@ export function AgentChat({
                   aboveBelt={paneNav.handle}
                   todos={agent?.todos}
                   subagents={agent?.subagents}
+                  jobs={agent?.jobs}
                   // The belt's ⚙: the button is the composer's, the sheet it opens is mounted below
                   // beside the switcher's, for the stacking-context reason the pane-menu note gives.
                   display={{
@@ -3291,8 +3316,11 @@ export function AgentChat({
                   // field gives up focus first, so the soft keyboard is not left standing over a view
                   // with no input in it (the reason `enterZen` blurs). Any other focus stays, so the
                   // view hands it back to the pill when it closes.
+                  // Drawn in the Screen view only, and not at all when the device or the theme says so
+                  // (lib/zoom-pill.ts). The body that decides is the one on screen: a Chat device whose
+                  // pane fell back to the terminal shows the pill, a Screen pill tap does too.
                   zoomPill={
-                    zoom
+                    zoom && zoomPillShown({ body, device: dash.prefs.zoomPill, themeWord: activeTheme.theme.surface?.zoom })
                       ? {
                           onClick: () => {
                             const active = document.activeElement;
@@ -3333,8 +3361,6 @@ export function AgentChat({
           pullFrom={pullFrom}
         >
           <ThreadSidebar
-            scope={scope}
-            sessions={sessions}
             agents={agents}
             shellPanes={shellPanes}
             // The full row identity, not the bare id (`hereKey`, computed above for the same reason
@@ -3344,6 +3370,11 @@ export function AgentChat({
             onSelect={switchToPane}
             tabs={tabs}
             servers={servers}
+            // The snapshot's spaces fold a worktree under its open root and head an unfolded one
+            // `repo › slug`, as on the dashboard (issue #666).
+            workspaces={rootSpaces}
+            scope={scope}
+            sessions={rootData?.sessions ?? sessions}
             // This device's pins lead the sheet in a Pinned section (ADR 0070). The sheet itself
             // stays switch-only: pinning is the pane menu's row, never a hold here.
             pins={pins}
@@ -3531,6 +3562,7 @@ export function AgentChat({
         {/* The pane's walky talky messages (M62). Reply hands the sender to the composer, which sends through
             the bridge's walky route with `replyTo`; the sheet itself sends nothing. A reply is a write, so a
             read-only device, a saved copy, a quiet machine and a pane that is gone get the list without the button. */}
+        <WalkyPanesProvider value={walkyPanes}>
         <WalkySheet
           open={drawer === "messages"}
           onClose={closeDrawer}
@@ -3563,6 +3595,7 @@ export function AgentChat({
             composerRef.current?.startMessage({ to: row.from.address, replyTo: row.id, label: row.from.label });
           }}
         />
+        </WalkyPanesProvider>
         {/* This pane's own settings — one switch today, the prompt-cache warning (ADR 0042). Scoped to
             the PANE's machine, because `?host=` there names where the pane lives; the preference itself
             lands on the collie this phone is talking to, which is the only one that can push. */}

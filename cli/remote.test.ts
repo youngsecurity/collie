@@ -128,6 +128,15 @@ process.exit(child.exitCode);
           } else {
             runner.close();
           }
+          // Windows OpenSSH cannot share a connection (upstream 1.26), so there `close` has no master to
+          // end and starts nothing. With no child, the check is that none ran and the caller's
+          // environment is as it was.
+          if (variant === "close" && process.platform === "win32") {
+            expect(existsSync(report + ".launcher")).toBe(false);
+            expect(existsSync(report)).toBe(false);
+            expect(env).toEqual(original);
+            return;
+          }
           for (const path of [report + ".launcher", report]) {
             const inherited: Record<string, string> = JSON.parse(readFileSync(path, "utf8"));
             for (const name of Object.keys(relocators)) {
@@ -616,6 +625,19 @@ describe("the ssh options", () => {
     expect(opts).toContain("ControlMaster=auto");
     expect(opts).toContain("ControlPath=/tmp/x/s");
     expect(opts).toContain("ControlPersist=60");
+    expect(opts).toContain("BatchMode=yes");
+    expect(opts).toContain("ServerAliveInterval=15");
+    expect(opts).toContain("ServerAliveCountMax=4");
+  });
+
+  test("no multiplexing where the platform cannot: the Control* options drop, the rest stay", () => {
+    // Windows OpenSSH has no AF_UNIX control socket — `ControlMaster=auto` there fails the whole
+    // connection ("getsockname failed: Not a socket"), so on win32 the legs run unshared and each
+    // authenticates on its own, which BatchMode turns into a legible failure when a key is missing.
+    const opts = sshOptions("/tmp/x/s", false).join(" ");
+    expect(opts).not.toContain("ControlMaster");
+    expect(opts).not.toContain("ControlPath");
+    expect(opts).not.toContain("ControlPersist");
     expect(opts).toContain("BatchMode=yes");
     expect(opts).toContain("ServerAliveInterval=15");
     expect(opts).toContain("ServerAliveCountMax=4");
