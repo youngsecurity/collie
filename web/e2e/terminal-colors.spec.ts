@@ -67,8 +67,10 @@ for (const mode of ["light", "dark"] as const) {
         await expect(page.getByRole("button", { name: "Hide this card's buttons, keep the terminal" })).toBeVisible();
         const inverse = page.getByText("inverse probe", { exact: true });
         await expect(inverse).toBeVisible();
-        const ink = choice.ink ?? (themed ? "rgb(237, 237, 237)" : "rgb(250, 250, 250)");
-        const ground = choice.ground ?? (themed ? "rgb(20, 20, 30)" : "rgb(10, 10, 10)");
+        // With no imported theme the mirror takes the default theme's `--mirror-ink` and `--mirror-ground`
+        // (index.css; upstream's 1.27 default look set them, #f2f1ef and #100f0d).
+        const ink = choice.ink ?? (themed ? "rgb(237, 237, 237)" : "rgb(242, 241, 239)");
+        const ground = choice.ground ?? (themed ? "rgb(20, 20, 30)" : "rgb(16, 15, 13)");
         await expect(page.getByText("plain probe", { exact: true })).toHaveCSS("color", ink);
         await expect(inverse).toHaveCSS("color", ground);
         await expect(inverse).toHaveCSS("background-color", ink);
