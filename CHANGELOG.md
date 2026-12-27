@@ -37,9 +37,11 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 ## [Unreleased]
 
+## [1.26.4+ys.1] - 2026-12-27
+
 ### Changed
 
-- **Collie adopts upstream 1.26.4 while keeping the fork's safeguards.** Import upstream 1.26.0 through 1.26.4. A page served from one loopback port can no longer call a bridge on another: a loopback `Origin` passes only when it is the bridge's own address or is listed in `COLLIE_ALLOWED_ORIGINS`. Collie makes a new worktree itself with git and opens it as a space, on the crew machine you pick, and a worktree's space nests under its repo. The lead's launcher rows are offered on every crew machine. The belt shows a pi plan under Tasks and the background jobs that outlive a turn. A finished pane you opened counts as idle. Sends reach pi under Gentle Shell's float editor, one tap on Send sends on iPhone with the keyboard up, and Claude beacons stay live where `/bin/sh` is dash. The fork keeps its version line, the Herdr 0.8.0 minimum, optional pairing that is on by default, the loopback Host rule, the update gate and source-only publication ([adoption record](./docs/adoption/v1.26.4.md)). Closes #129, #130, #131 and #132.
+- **Collie adopts upstream 1.26.4 while keeping the fork's safeguards.** Import upstream 1.26.0 through 1.26.4. A page served from one loopback port can no longer call a bridge on another: a loopback `Origin` passes only when it is the bridge's own address or is listed in `COLLIE_ALLOWED_ORIGINS`. Collie makes a new worktree itself with git and opens it as a space, on the crew machine you pick, and a worktree's space nests under its repo. The lead's launcher rows are offered on every crew machine. The belt shows a pi plan under Tasks and the background jobs that outlive a turn. A finished pane you opened counts as idle. Sends reach pi under Gentle Shell's float editor, one tap on Send sends on iPhone with the keyboard up, and Claude beacons stay live where `/bin/sh` is dash. The fork keeps its version line, the Herdr 0.8.0 minimum, optional pairing that is on by default, the loopback Host rule, the update gate and source-only publication ([adoption record](./docs/adoption/v1.26.4.md)). Closes #129, #130, #131 and #132. ([e315526c](https://github.com/youngsecurity/collie/commit/e315526c))
 
 ## [1.25.6+ys.2] - 2026-12-26
 
