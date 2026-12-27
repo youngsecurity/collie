@@ -63,7 +63,7 @@ describe("pi adapter routing", () => {
   });
 
   it("lifts every question screen the corpus proves, and no fewer", () => {
-    expect(lifted).toHaveLength(66);
+    expect(lifted).toHaveLength(69);
   });
 
   it.each([

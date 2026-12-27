@@ -128,10 +128,10 @@ describe("CI runs the flake's Bun except the explicit floor job", () => {
     });
   }
 
-  test("windows-suites.ps1 gives each suite its own skip budget, 184 in all, each skip named", () => {
+  test("windows-suites.ps1 gives each suite its own skip budget, 192 in all, each skip named", () => {
     const script = readFileSync(join(ROOT, "scripts", "windows-suites.ps1"), "utf8");
     const budget = (suite: string): number => Number(new RegExp(`\\[int\\]\\$MaxSkips${suite} = (\\d+)`).exec(script)?.[1] ?? Number.NaN);
-    expect([budget("Bridge"), budget("Cli"), budget("Scripts")]).toEqual([102, 57, 25]);
+    expect([budget("Bridge"), budget("Cli"), budget("Scripts")]).toEqual([108, 59, 25]);
     // The bridge allowance is the local-cli tests that stay POSIX-only, the one real-engine Whistle
     // case that needs the uncommitted model, the one scan of real links to /etc, the 5 hold socket tests, the 6
     // walky mode and socket tests, the 30 durable example tests, the 10 durable-harness adapter skips and the 36 durable socket tests; the comment
@@ -168,15 +168,19 @@ describe("CI runs the flake's Bun except the explicit floor job", () => {
     const interpreterSkips = [...readFileSync(join(ROOT, "bridge", "surface", "protocol.test.ts"), "utf8").matchAll(/test\.skipIf\(process\.platform === "win32"\)\("([^"]+)"/g)].map((m) => m[1]!);
     expect(interpreterSkips).toHaveLength(2);
     for (const name of interpreterSkips) expect(script).toContain(name);
+    // The new worktree's fake git (M81): POSIX sh scripts Windows cannot spawn, each `test.skipIf` on win32.
+    const fakeGitSkips = [...readFileSync(join(ROOT, "bridge", "worktree-add.test.ts"), "utf8").matchAll(/test\.skipIf\(process\.platform === "win32"\)\("([^"]+)"/g)].map((m) => m[1]!);
+    expect(fakeGitSkips).toHaveLength(6);
+    for (const name of fakeGitSkips) expect(script).toContain(name);
     // The Claude-only raw Enter test (PR 637) sits in a loop over claude, omp and pi, so it skips twice on every platform.
     const rawEnterSkips = readFileSync(join(ROOT, "bridge", "surface", "protocol.unstyled.test.ts"), "utf8").includes('test.if(harness.id === "claude")(') ? 2 : 0;
     expect(rawEnterSkips).toBe(2);
     expect(script).toContain("protocol.unstyled.test.ts");
-    expect(budget("Bridge")).toBe(posixOnly.length + 1 + etcLinks.length + holdSocket.length + walkySkips.length + 30 + 10 + 36 + boundedRunSkips.length + 1 + 2 + rawEnterSkips + interpreterSkips.length);
+    expect(budget("Bridge")).toBe(posixOnly.length + 1 + etcLinks.length + holdSocket.length + walkySkips.length + 30 + 10 + 36 + boundedRunSkips.length + 1 + 2 + rawEnterSkips + fakeGitSkips.length + interpreterSkips.length);
     // The cli allowance adds the three real runs of the POSIX install leg a crew member runs, and the
-    // 36 tests of cli/walky.test.ts that talk to a real walky socket (`socketTest`).
+    // 38 tests of cli/walky.test.ts that talk to a real walky socket (`socketTest`).
     const walkySocketTests = readFileSync(join(ROOT, "cli", "walky.test.ts"), "utf8").match(/^ {2}socketTest\(/gm) ?? [];
-    expect(walkySocketTests).toHaveLength(36);
+    expect(walkySocketTests).toHaveLength(38);
     // The statusLine wrapper's "runShell stops the whole command" block (3 tests) is skipped off Linux.
     expect(readFileSync(join(ROOT, "cli", "statusline.test.ts"), "utf8")).toContain('describe.skipIf(process.platform !== "linux")("runShell stops the whole command"');
     expect(script).toContain("runShell stops the whole command");

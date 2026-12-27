@@ -243,7 +243,8 @@ What to know before you start:
   the steps by hand, and
   [Variant C](deployment.md#variant-c--reverse-proxy-as-the-only-front-door-no-tailscale) covers a
   reverse proxy.
-- **A Windows machine cannot join a crew in this release.**
+- **A Windows machine joins or leads a crew only behind a consent flag.** Crews on Windows are
+  [experimental](windows.md#crews), behind `COLLIE_CREWS_ON_WINDOWS=1`.
 - **A build from source needs Git for Windows' `bash`.** The zip needs no toolchain.
 - **A source checkout never updates itself on Windows.** To switch to upstream's zip install,
   run `collie uninstall`, then upstream's `install.ps1`. This leaves the fork. Stay on the fork
