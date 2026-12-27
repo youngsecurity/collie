@@ -661,15 +661,24 @@ export function textBeforeLastSend(paneId: string, scope?: Scope): string | unde
 /**
  * Read one pane's mirror. `seen: false` leaves the pane's unseen mark alone: the read a finger
  * starts on `pointerdown` (lib/pane-prefetch.ts) may be the start of a scroll, not an open.
+ *
+ * `older: true` is a person's Load older (`?purpose=older`). Every other read is the mirror's poll,
+ * which herdr-core answers from the screen alone: its history read can hold the pane's keys, so it
+ * reads history only when asked (bridge/mux/herdr-core/adapter.ts, `readGrid`). Other multiplexers
+ * answer both alike.
  */
 export async function fetchPane(
   paneId: string,
   lines?: number,
   scope?: Scope,
   signal?: AbortSignal,
-  { seen = true }: { seen?: boolean } = {},
+  { seen = true, older = false }: { seen?: boolean; older?: boolean } = {},
 ): Promise<PaneReadResponse> {
-  const q = lines ? `?lines=${lines}` : "";
+  const params = new URLSearchParams();
+  if (lines) params.set("lines", String(lines));
+  if (older) params.set("purpose", "older");
+  const query = params.toString();
+  const q = query ? `?${query}` : "";
   const url = withScope(`/api/pane/${encodeURIComponent(paneId)}${q}`, scope);
   // Pane ids are unique only within one session on one machine (each session is its own Herdr
   // server; each crew member is its own machine again), so the ETag/body cache is keyed by the full
@@ -1204,15 +1213,18 @@ export async function fetchFilesExist(
   return exists.map(asJsonString).filter((p): p is string => p !== undefined && asked.has(p));
 }
 
-/** One slash command Claude Code would load in a pane's cwd, read off its machine's disk. */
+/**
+ * One command an agent would load in a pane's cwd, read off its machine's disk: Claude Code's and
+ * seven other agents'. A Codex skill is spelled `$name`, its mention sigil.
+ */
 export interface ClaudeCommand {
   command: string;
   description: string;
   argHint: string;
 }
 
-/** Validated shape of a discovered Claude slash command: `/` followed by up to 120 safe characters. */
-const CLAUDE_COMMAND_RE = /^\/[\p{L}\p{N}._:-]{1,120}$/u;
+/** Validated shape of a discovered command or skill: `/` or `$` followed by up to 120 safe characters. */
+const CLAUDE_COMMAND_RE = /^[/$][\p{L}\p{N}._:/-]{1,120}$/u;
 
 /**
  * The commands this pane's Claude Code would offer, from the skills and command files on its machine.

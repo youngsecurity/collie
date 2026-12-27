@@ -206,6 +206,16 @@
    "version": "unversioned",
    "state": "running"
   },
+  "agy--v1412-subagent-band-idle.txt": {
+   "harness": "agy",
+   "version": "1.4.12",
+   "state": "idle"
+  },
+  "agy--v1412-subagent-band-permission.txt": {
+   "harness": "agy",
+   "version": "1.4.12",
+   "state": "dialog"
+  },
   "claude--autocomplete-slash-clipped.txt": {
    "harness": "claude",
    "version": "unversioned",
@@ -1141,6 +1151,66 @@
    "version": "2.1.304",
    "state": "idle"
   },
+  "claude--v2307-auth-refresh-before-output--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.307",
+   "state": "idle"
+  },
+  "claude--v2307-auth-refresh-output--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.307",
+   "state": "idle"
+  },
+  "claude--v2309-auth-refresh-locked--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.309",
+   "state": "idle"
+  },
+  "claude--v2309-auth-refresh-locked--w52.txt": {
+   "harness": "claude",
+   "version": "2.1.309",
+   "state": "idle"
+  },
+  "claude--v2309-auth-refresh-locked--w80.txt": {
+   "harness": "claude",
+   "version": "2.1.309",
+   "state": "idle"
+  },
+  "claude--v2309-auth-refresh-output--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.309",
+   "state": "idle"
+  },
+  "claude--v2309-auth-refresh-output--w52.txt": {
+   "harness": "claude",
+   "version": "2.1.309",
+   "state": "idle"
+  },
+  "claude--v2309-auth-refresh-output--w64.txt": {
+   "harness": "claude",
+   "version": "2.1.309",
+   "state": "idle"
+  },
+  "claude--v2309-auth-refresh-output--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.309",
+   "state": "idle"
+  },
+  "claude--v2310-auth-refresh-before-output-spinner--w52.txt": {
+   "harness": "claude",
+   "version": "2.1.310",
+   "state": "running"
+  },
+  "claude--v2310-auth-refresh-output-spinner--w52.txt": {
+   "harness": "claude",
+   "version": "2.1.310",
+   "state": "running"
+  },
+  "claude--v2310-auth-refresh-output-spinner-timer--w52.txt": {
+   "harness": "claude",
+   "version": "2.1.310",
+   "state": "running"
+  },
   "claude--v2303-titled-edge-working--w160.txt": {
    "harness": "claude",
    "version": "2.1.303",
@@ -1185,6 +1255,16 @@
    "harness": "claude",
    "version": "2.1.304",
    "state": "dialog"
+  },
+  "claude--v2312-draft-upload-path--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.312",
+   "state": "draft"
+  },
+  "claude--v2312-weekly-limit-row--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.312",
+   "state": "idle"
   },
   "claude--v2304-select-preview-cjk-moved.txt": {
    "harness": "claude",
@@ -2236,6 +2316,41 @@
    "version": "0.165.0",
    "state": "idle"
   },
+  "codex--v0165-ultra-draft--w170.txt": {
+   "harness": "codex",
+   "version": "0.165.0",
+   "state": "draft"
+  },
+  "codex--v0165-ultra-empty--w170.txt": {
+   "harness": "codex",
+   "version": "0.165.0",
+   "state": "idle"
+  },
+  "codex--v0166-art-backspace--w120.txt": {
+   "harness": "codex",
+   "version": "0.166.0",
+   "state": "idle"
+  },
+  "codex--v0166-art-empty--w120.txt": {
+   "harness": "codex",
+   "version": "0.166.0",
+   "state": "idle"
+  },
+  "codex--v0166-art-typed--w120.txt": {
+   "harness": "codex",
+   "version": "0.166.0",
+   "state": "draft"
+  },
+  "codex--v0166-warning-art-empty--w120.txt": {
+   "harness": "codex",
+   "version": "0.166.0",
+   "state": "idle"
+  },
+  "codex--v0166-warning-typed--w120.txt": {
+   "harness": "codex",
+   "version": "0.166.0",
+   "state": "draft"
+  },
   "codex--working.txt": {
    "harness": "codex",
    "version": "unversioned",
@@ -2244,7 +2359,7 @@
   "cursor--after-skip.txt": {
    "harness": "cursor",
    "version": "2026.10.14",
-   "state": "other"
+   "state": "idle"
   },
   "cursor--ask-question.txt": {
    "harness": "cursor",
@@ -2277,6 +2392,11 @@
    "state": "idle"
   },
   "cursor--idle-after-turn.txt": {
+   "harness": "cursor",
+   "version": "2026.10.14",
+   "state": "idle"
+  },
+  "cursor--idle-bottom-docked.txt": {
    "harness": "cursor",
    "version": "2026.10.14",
    "state": "idle"
@@ -2700,6 +2820,11 @@
    "harness": "hermes",
    "version": "0.22.2",
    "state": "popup"
+  },
+  "hermes--v0225-title-idle.txt": {
+   "harness": "hermes",
+   "version": "0.22.5",
+   "state": "idle"
   },
   "kiro--v2-idle-w119.txt": {
    "harness": "kiro",
@@ -3287,6 +3412,11 @@
    "state": "draft"
   },
   "muse--draft-wrapped.txt": {
+   "harness": "muse",
+   "version": "unversioned",
+   "state": "draft"
+  },
+  "muse--draft-multiline-live.txt": {
    "harness": "muse",
    "version": "unversioned",
    "state": "draft"
@@ -5529,7 +5659,7 @@
   "pi--v110-slash-palette.txt": {
    "harness": "pi",
    "version": "1.1.0",
-   "state": "dialog"
+   "state": "popup"
   },
   "pi--v110-stock-draft.txt": {
    "harness": "pi",
@@ -5619,7 +5749,7 @@
   "pi--v120-slash-palette-padded.txt": {
    "harness": "pi",
    "version": "1.2.0",
-   "state": "dialog"
+   "state": "popup"
   },
   "pi--v130-gentle-choice-moved.txt": {
    "harness": "pi",
@@ -5749,7 +5879,7 @@
   "pi--v130-slash-mod-partial--w120.txt": {
    "harness": "pi",
    "version": "1.3.0",
-   "state": "dialog"
+   "state": "popup"
   },
   "pi--v130-model-selector-empty--w120.txt": {
    "harness": "pi",
@@ -5785,6 +5915,21 @@
    "harness": "pi",
    "version": "1.3.0",
    "state": "running"
+  },
+  "pi--v140-slash-model-list--w120.txt": {
+   "harness": "pi",
+   "version": "1.4.0",
+   "state": "popup"
+  },
+  "pi--v140-slash-s-fuzzy--w120.txt": {
+   "harness": "pi",
+   "version": "1.4.0",
+   "state": "popup"
+  },
+  "pi--v140-slash-model-arg-list--w120.txt": {
+   "harness": "pi",
+   "version": "1.4.0",
+   "state": "popup"
   },
   "pi--v160-ask-user-question-moved.txt": {
    "harness": "pi",
@@ -5835,11 +5980,108 @@
    "harness": "omp",
    "version": "18.6.1",
    "state": "draft"
+  },
+  "claude--v21314-core-idle--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "idle"
+  },
+  "claude--v21314-core-idle--w60.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "idle"
+  },
+  "claude--v21314-core-draft--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "draft"
+  },
+  "claude--v21314-core-draft--w60.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "draft"
+  },
+  "claude--v21314-core-draft-two-paragraphs--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "draft"
+  },
+  "claude--v21314-core-working--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "running"
+  },
+  "claude--v21314-core-permission--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "dialog"
+  },
+  "claude--v21314-core-permission--w60.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "dialog"
+  },
+  "claude--v21314-core-ask--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "dialog"
+  },
+  "claude--v21314-core-menu-model--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "dialog"
+  },
+  "claude--v21314-core-slash-list--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "popup"
+  },
+  "pi--v130-core-idle--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "idle"
+  },
+  "pi--v130-core-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
+  },
+  "pi--v130-core-working--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "running"
+  },
+  "pi--v130-core-question--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-core-question-moved--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "omp--v1861-core-idle--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "idle"
+  },
+  "omp--v1861-core-draft--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "draft"
+  },
+  "omp--v1861-core-working--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "running"
   }
  },
  "knownMismatches": {
   "$comment": "Fixtures whose label is running but whose Surface reads free, with the reason. fold.corpus.test.ts fails on any other running label that reads free, and on an entry here that no longer reads free.",
   "claude--v2301-hold-subagent.txt": "The main turn is over and a background subagent waits on a hook-held permission: the screen shows a free box and a finished row, and only a hook can say the session is busy.",
+  "claude--v2310-auth-refresh-before-output-spinner--w52.txt": "The first second of a turn sent while the Authentication box is up: the spinner row under the box has no timer yet, and the running sign needs the timer. A send there goes ahead and Claude Code queues it.",
+  "claude--v2310-auth-refresh-output-spinner--w52.txt": "The first second of a turn sent while the Authentication box is up: the spinner row under the box has no timer yet, and the running sign needs the timer. A send there goes ahead and Claude Code queues it.",
   "claude--v2301-spinner-no-timer--w100.txt": "The first second of a turn: the spinner row has no timer yet, and the running sign needs the timer. A send there goes ahead and Claude Code queues it.",
   "claude--v2302-turn-ending-stop-hooks--w119.txt": "The last read of a turn on Claude Code 2.1.302: the spinner row carries 'running Stop hooks' before its timer, which the running sign does not take. The turn is ending; a send there goes ahead, and Enter either queues it or starts the next turn.",
   "claude--v2302-working-list-echo--w119.txt": "Claude Code 2.1.302 draws no spinner while the answer streams: the screen shows a list growing above an empty box, and only the prompt edge can say the turn runs. A send there goes ahead and Claude Code queues it."
