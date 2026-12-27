@@ -203,3 +203,11 @@ branch on, and this same change branches on `"member-reach"` and reports ids to 
 that is not the protocol floor. Point 1 above is the test to apply, not the list of four findings: if
 a fifth crew check is added and taking the update makes its fault worse, that check is red, and it
 says so at its own line rather than by re-widening the gate.
+
+**This fork, 2026-12-27: `agent-sessions` is amber too (issue 178).** It is the first entry from the
+local list audited under the rule above. `agent-sessions` is an error when an agent pane reports no
+session, and a pane the multiplexer labels as an agent while it runs something else never will: on
+the operator's machine `hermes dashboard`, a web dashboard, kept the Update button off for as long as
+its pane was open. The finding is about History and Chat on one pane. Taking the update does not
+make it worse, so `doctorCheck` reports it by check id as amber, beside the `sends-` rows upstream
+made amber in 1.25. `collie doctor` still prints it as an error.
