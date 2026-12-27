@@ -37,6 +37,10 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 ## [Unreleased]
 
+### Fixed
+
+- **The WebKit browser check passes on the login box card.** The test of a redrawn login box failed under WebKit on `1.25.6+ys.1`, as it does on upstream's own 1.25.6 tag: once the service worker claimed the page, the test's stub no longer saw the page's polls, so the redraw never arrived. The test now runs with the service worker blocked. That is upstream's own fix, brought forward from its 1.28 line. Only the test changes, and an installed Collie behaves as before.
+
 ## [1.25.6+ys.1] - 2026-12-26
 
 ### Changed
