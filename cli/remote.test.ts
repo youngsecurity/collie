@@ -128,6 +128,15 @@ process.exit(child.exitCode);
           } else {
             runner.close();
           }
+          // Windows OpenSSH cannot share a connection (upstream 1.26), so there `close` has no master to
+          // end and starts nothing. With no child, the check is that none ran and the caller's
+          // environment is as it was.
+          if (variant === "close" && process.platform === "win32") {
+            expect(existsSync(report + ".launcher")).toBe(false);
+            expect(existsSync(report)).toBe(false);
+            expect(env).toEqual(original);
+            return;
+          }
           for (const path of [report + ".launcher", report]) {
             const inherited: Record<string, string> = JSON.parse(readFileSync(path, "utf8"));
             for (const name of Object.keys(relocators)) {
