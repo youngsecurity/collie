@@ -85,9 +85,6 @@ export const HERDR_MUX = "herdr";
 /** The bracketed-paste markers {@link HerdrMux.pasteBlock} frames a paste in. */
 const PASTE_START = "\u001b[200~";
 const PASTE_END = "\u001b[201~";
-/** Every CSI sequence: an `ansi` read carries SGR only (no cursor moves), and a `text` read none. */
-// eslint-disable-next-line no-control-regex
-const CSI_PATTERN = /\u001b\[[0-?]*[ -/]*[@-~]/g;
 /**
  * How long one `pane.get` answer about a pane's scroll stands, in ms. A send reads the viewport several
  * times inside its S0 gap (about a second, see `BOUNDS.s0` in `bridge/surface/protocol.ts`), and the
@@ -302,7 +299,7 @@ export class HerdrMux implements MuxAdapter {
       return this.client.readPane(paneId, "visible", lines, format);
     }
     const read = await this.client.readPane(paneId, "recent", Math.min(lines, scroll.viewport_rows), "ansi");
-    return format === "ansi" ? read : { ...read, text: read.text.replace(CSI_PATTERN, "") };
+    return format === "ansi" ? read : { ...read, text: Bun.stripANSI(read.text) };
   }
 
   /**

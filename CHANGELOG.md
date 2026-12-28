@@ -45,6 +45,7 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 ### Fixed
 
 - **A pane with no session no longer blocks the Update button.** The Updates page refused with `collie doctor reports 1 problem: agent-sessions` whenever one agent pane had no conversation log. A pane that Herdr labels as an agent while it runs something else, such as the `hermes dashboard` web page, never has one, so the button stayed off for as long as that pane was open. The update check now treats this finding as a warning and still names it. `collie doctor` reports it as before. Closes #178.
+- **Labeled web links open from the terminal mirror.** Tap the label in Terminal or when Chat falls back to the screen. This requires a multiplexer that preserves OSC 8 links. Printed URLs still open their visible address.
 
 ## [1.26.4+ys.1] - 2026-12-27
 

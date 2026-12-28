@@ -4333,40 +4333,9 @@ export function startupWarnings(cfg: Config): string[] {
   return warnings;
 }
 
-/** ESC, as a code point: the lint keeps control characters out of regexes, so this is a string. */
-const ESC = "\u001b";
-
-/** CSI final byte — anything from `@` to `~` ends the sequence (ECMA-48 §5.4). */
-const isCsiFinal = (ch: string): boolean => ch >= "@" && ch <= "~";
-
-/**
- * Drop the escape sequences Herdr's `ansi` read carries — colour and weight only, never cursor moves
- * (see `MuxGrid`) — leaving the characters the operator sees.
- *
- * Written as a scan rather than a regex because a regex for this needs a control character in it,
- * which this repo's lint forbids outright and which the web's own parser (`web/src/lib/ansi.ts`)
- * also avoids: an escape is recognised by its code point.
- */
+/** Keep only visible screen text, omitting both SGR styling and OSC 8 targets. */
 export function stripSgr(ansiText: string): string {
-  let visible = "";
-  for (let i = 0; i < ansiText.length; i++) {
-    // SAFETY: `i` is inside the string by the loop's own bound, so this is its character.
-    const ch = ansiText[i] as string;
-    if (ch !== ESC) {
-      visible += ch;
-      continue;
-    }
-    // `ESC [` opens a CSI; skip to its final byte. A lone ESC (or the text ending mid-sequence) is
-    // dropped: it paints nothing either way.
-    let j = i + 1;
-    if (ansiText[j] === "[") {
-      j += 1;
-      // SAFETY: guarded by the bound on `j` in the same condition.
-      while (j < ansiText.length && !isCsiFinal(ansiText[j] as string)) j += 1;
-    }
-    i = j;
-  }
-  return visible;
+  return Bun.stripANSI(ansiText);
 }
 
 // A URL that runs to the end of its row, and a row that starts with a URL character. The character

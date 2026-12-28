@@ -1,8 +1,5 @@
-// Minimal, safe ANSI SGR parser. Herdr's `pane.read(format:"ansi")` emits ONLY SGR color/style
-// sequences (verified against a live pane — no cursor moves, no OSC), so we don't need a terminal
-// emulator, just SGR. Every run of text is returned as a plain string; the renderer puts it in a
-// React text node (never innerHTML), so this adds no XSS surface — we only derive colors/weights.
-// Any non-SGR escape sequence is defensively skipped.
+// Parse SGR styling and OSC 8 web links, not a terminal. All visible content stays in React
+// text nodes. No other escape can contribute a destination or markup.
 
 import type { CSSProperties } from "react";
 
@@ -10,6 +7,8 @@ import { BOX_DRAWING_RULE_GLYPH_CLASS, UNICODE_DASH_RULE_GLYPH_CLASS } from "./r
 
 export interface AnsiSegment {
   text: string;
+  /** Validated HTTP(S) destination of an OSC 8 label, independent of its SGR style. */
+  href?: string;
   // Raw SGR fields — preserved for testing/inspection and external consumers.
   fg?: string;
   bg?: string;
@@ -162,6 +161,26 @@ function buildStyle(state: State, fg: string | undefined, bg: string | undefined
   return st;
 }
 
+// OSC 8 has the form 8;params;uri. Only the first two semicolons are separators.
+// An empty, invalid or disallowed target ends the previous link. Reject control characters
+// before URL parsing: a browser would silently remove some of them.
+function webTarget(payload: string): string | undefined {
+  const separator = payload.indexOf(";", 2);
+  if (separator < 0) return undefined;
+  const href = payload.slice(separator + 1);
+  if (!/^https?:\/\/[^/]/i.test(href) || /[\s\\]/u.test(href)) return undefined;
+  for (let i = 0; i < href.length; i++) {
+    const code = href.charCodeAt(i);
+    if (code < 32 || (code >= 127 && code <= 159)) return undefined;
+  }
+  try {
+    const url = new URL(href);
+    return url.username || url.password ? undefined : href;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Parse an ANSI-SGR string into styled segments.
  *
@@ -179,6 +198,7 @@ function buildStyle(state: State, fg: string | undefined, bg: string | undefined
 export function parseAnsi(input: string): AnsiSegment[] {
   const segs: AnsiSegment[] = [];
   const state: State = {};
+  let href: string | undefined;
   let buf = "";
   // Index into segs where the current visual line starts; used for \r overwrite.
   let lineSegStart = 0;
@@ -194,6 +214,7 @@ export function parseAnsi(input: string): AnsiSegment[] {
     const paintBg = state.inverse ? (state.fg ?? MIRROR_INK_PAINT) : state.bg;
     segs.push({
       text: buf,
+      href,
       fg,
       bg,
       bold: state.bold,
@@ -271,7 +292,7 @@ export function parseAnsi(input: string): AnsiSegment[] {
         continue;
       }
       if (next === "]") {
-        // OSC: ESC ] ... (BEL or ST) — skip entirely
+        // OSC strings end with BEL or ST. Only OSC 8 changes the active link.
         let j = i + 2;
         while (
           j < input.length &&
@@ -279,6 +300,10 @@ export function parseAnsi(input: string): AnsiSegment[] {
           !(input[j] === "\x1b" && input[j + 1] === "\\")
         )
           j++;
+        if (j < input.length && input.startsWith("8;", i + 2)) {
+          flush();
+          href = webTarget(input.slice(i + 2, j));
+        }
         if (input[j] === "\x1b") j++;
         i = j;
         continue;
