@@ -131,6 +131,16 @@ describe("parseAnsi — SGR colour & weight", () => {
     expect(parseAnsi(input).map((s) => [s.text, s.href])).toEqual([["a", undefined], ["b", href], ["c", undefined]]);
   });
 
+  it("recognizes C1 OSC and ST, including mixed 7-bit and 8-bit forms", () => {
+    const href = "https://example.org";
+    for (const osc of ["\x9d", ESC + "]"]) {
+      for (const st of ["\x9c", ESC + "\\", "\x07"]) {
+        const input = `${osc}8;;${href}${st}link${osc}8;;${st} plain`;
+        expect(parseAnsi(input).map((s) => [s.text, s.href])).toEqual([["link", href], [" plain", undefined]]);
+      }
+    }
+  });
+
   it("drops unsafe or malformed OSC 8 targets and clears any preceding link", () => {
     for (const target of [
       "javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "//example.org", "https://",

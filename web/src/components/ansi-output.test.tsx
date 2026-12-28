@@ -1295,6 +1295,16 @@ describe("terminal mirror file paths", () => {
     expect(opened).toEqual(["/pane/w1%3Ap1/changes/files?path=docs%2Fguide.md&line=3"]);
   });
 
+  it("prefers an explicit web destination over a file guess for the same label", () => {
+    const opened: string[] = [];
+    const { container } = mirror("\x1b]8;;https://example.org/code\x07src/a.ts\x1b]8;;\x07", opened);
+    const link = container.querySelector("a")!;
+    expect(link.getAttribute("href")).toBe("https://example.org/code");
+    expect(link.getAttribute("target")).toBe("_blank");
+    fireEvent.click(link);
+    expect(opened).toEqual([]);
+  });
+
   it("finds paths per row and keeps the find offsets of the rows below", () => {
     const { container } = mirror("one src/a.ts\ntwo /etc/hosts\nthree lib/b.ts", []);
     expect([...container.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["src/a.ts", "lib/b.ts"]);

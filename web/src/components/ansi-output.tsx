@@ -526,7 +526,9 @@ export const AnsiOutput = memo(function AnsiOutput({
     return splitSegment(run, start, links).map((p, i) => {
       const pieceStart = at;
       at += p.text.length;
-      const link = p.matchIndex === null ? undefined : links[p.matchIndex];
+      // A printed URL wins over OSC 8, but a guessed file path does not.
+      const match = p.matchIndex === null ? undefined : links[p.matchIndex];
+      const link = labelHref && match?.onOpen ? undefined : match;
       const href = link?.href ?? labelHref;
       if (!href) return <Fragment key={i}>{renderFind(p.text, pieceStart)}</Fragment>;
       const onOpen = link?.onOpen;

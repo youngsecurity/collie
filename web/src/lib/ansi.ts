@@ -256,6 +256,25 @@ export function parseAnsi(input: string): AnsiSegment[] {
       continue;
     }
 
+    // OSC and ST each have a two-character escape form and a single C1 character.
+    if (ch === "\x9d" || (ch === "\x1b" && input[i + 1] === "]")) {
+      const start = i + (ch === "\x9d" ? 1 : 2);
+      let j = start;
+      while (
+        j < input.length &&
+        input[j] !== "\x07" &&
+        input[j] !== "\x9c" &&
+        !(input[j] === "\x1b" && input[j + 1] === "\\")
+      )
+        j++;
+      if (j < input.length && input.startsWith("8;", start)) {
+        flush();
+        href = webTarget(input.slice(start, j));
+      }
+      i = input[j] === "\x1b" ? j + 1 : j;
+      continue;
+    }
+
     if (ch === "\x1b") {
       const next = input[i + 1];
       if (next === "[") {
@@ -289,23 +308,6 @@ export function parseAnsi(input: string): AnsiSegment[] {
           applySgr(state, codes.length ? codes : [0]);
         }
         i = j; // for-loop ++ will move past the final byte
-        continue;
-      }
-      if (next === "]") {
-        // OSC strings end with BEL or ST. Only OSC 8 changes the active link.
-        let j = i + 2;
-        while (
-          j < input.length &&
-          input[j] !== "\x07" &&
-          !(input[j] === "\x1b" && input[j + 1] === "\\")
-        )
-          j++;
-        if (j < input.length && input.startsWith("8;", i + 2)) {
-          flush();
-          href = webTarget(input.slice(i + 2, j));
-        }
-        if (input[j] === "\x1b") j++;
-        i = j;
         continue;
       }
       i += 1; // unknown ESC + one char — skip
