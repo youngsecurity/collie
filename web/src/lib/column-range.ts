@@ -17,6 +17,7 @@
 //
 // Pure, no harness imports.
 import { graphemeSegmenter } from "./env";
+import { readOsc } from "./osc";
 import { displayWidth } from "./text-width";
 
 /** Display columns `start` (inclusive) to `end` (exclusive) of every row of a bound region. A type
@@ -29,24 +30,19 @@ export const MAX_BIND_COLUMN = 4096;
 
 const ESC = String.fromCodePoint(0x1b);
 const CSI_8BIT = String.fromCodePoint(0x9b);
-const BEL = String.fromCodePoint(0x07);
 
 /** The length of the escape sequence at `text[i]`, or 0 when none starts there. Mirrors `parseAnsi`:
  *  a CSI (7-bit or 8-bit) runs to its final byte, an OSC to BEL or ST, any other ESC takes one char. */
 function escapeLength(text: string, i: number): number {
   const ch = text[i];
+  const osc = readOsc(text, i);
+  if (osc) return osc.end - i;
   if (ch !== ESC && ch !== CSI_8BIT) return 0;
   if (ch === CSI_8BIT || text[i + 1] === "[") {
     let j = i + (ch === CSI_8BIT ? 1 : 2);
     while (j < text.length && /[<=>?]/.test(text[j]!)) j++;
     while (j < text.length && /[0-9;:]/.test(text[j]!)) j++;
     while (j < text.length && text.charCodeAt(j) >= 0x20 && text.charCodeAt(j) <= 0x2f) j++;
-    return Math.min(text.length, j + 1) - i;
-  }
-  if (text[i + 1] === "]") {
-    let j = i + 2;
-    while (j < text.length && text[j] !== BEL && !(text[j] === ESC && text[j + 1] === "\\")) j++;
-    if (text[j] === ESC) j++;
     return Math.min(text.length, j + 1) - i;
   }
   return Math.min(text.length, i + 2) - i;

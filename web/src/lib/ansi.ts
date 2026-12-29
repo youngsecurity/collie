@@ -3,6 +3,8 @@
 
 import type { CSSProperties } from "react";
 
+import { readOsc } from "./osc";
+
 import { BOX_DRAWING_RULE_GLYPH_CLASS, UNICODE_DASH_RULE_GLYPH_CLASS } from "./rule-glyphs";
 
 export interface AnsiSegment {
@@ -256,22 +258,13 @@ export function parseAnsi(input: string): AnsiSegment[] {
       continue;
     }
 
-    // OSC and ST each have a two-character escape form and a single C1 character.
-    if (ch === "\x9d" || (ch === "\x1b" && input[i + 1] === "]")) {
-      const start = i + (ch === "\x9d" ? 1 : 2);
-      let j = start;
-      while (
-        j < input.length &&
-        input[j] !== "\x07" &&
-        input[j] !== "\x9c" &&
-        !(input[j] === "\x1b" && input[j + 1] === "\\")
-      )
-        j++;
-      if (j < input.length && input.startsWith("8;", start)) {
+    const osc = readOsc(input, i);
+    if (osc) {
+      if (osc.stop < input.length && input.startsWith("8;", osc.start)) {
         flush();
-        href = webTarget(input.slice(start, j));
+        href = webTarget(input.slice(osc.start, osc.stop));
       }
-      i = input[j] === "\x1b" ? j + 1 : j;
+      i = osc.end - 1;
       continue;
     }
 

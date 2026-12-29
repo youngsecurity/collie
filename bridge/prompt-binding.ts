@@ -4,6 +4,7 @@
 import { decodeStyledRegion, STYLED_FORMAT, styledRegionLines } from "../web/src/lib/styled-region.ts";
 // The column range of a bound region (`expected_columns`) is cut by one function shared the same way.
 import { cropRawColumns, type ColumnRange } from "../web/src/lib/column-range.ts";
+import { stripOsc } from "../web/src/lib/osc.ts";
 // The task checklist Claude Code 2.1.299 draws under a dialog is recognised by the one function the
 // phone uses to take it off before its grammars run.
 import { trailingTaskChecklistStart } from "../web/src/lib/task-checklist.ts";
@@ -26,10 +27,7 @@ const CSI = `(?:${String.fromCodePoint(0x1b)}\\[|${String.fromCodePoint(0x9b)})`
 const SGR_SEQUENCE = new RegExp(`${CSI}[0-?]*[ -/]*m`, "g");
 
 export function normalizePromptRegion(text: string): string[] {
-  return text
-    .replace(SGR_SEQUENCE, "")
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
+  return plainReadRows(text)
     .map((line) => line.replace(/\s+$/, ""))
     .filter((line) => line.length > 0);
 }
@@ -106,9 +104,9 @@ function matchInTail(
 
 type TextRefusal = Extract<PromptBindingResult, { ok: false }>["reason"];
 
-/** The read's rows with every SGR escape stripped, blank rows kept, as the input-frame module walks them. */
+/** The read's rows with OSC and SGR escapes stripped, blank rows kept, as the input-frame module walks them. */
 function plainReadRows(freshText: string): string[] {
-  return freshText.replace(SGR_SEQUENCE, "").replace(/\r\n?/g, "\n").split("\n");
+  return stripOsc(freshText).replace(SGR_SEQUENCE, "").replace(/\r\n?/g, "\n").split("\n");
 }
 
 /** How many rows above `row` survive `normalizePromptRegion`: the normalized index of `row`. */
@@ -260,7 +258,7 @@ export function composerBelowShadow(
   const match = matchText(freshText, normalizePromptRegion(freshText), expected, tailLines);
   if (!match.ok) return undefined;
   const matchEnd = match.start + normalizePromptRegion(expected).length - 1;
-  const rows = freshText.replace(SGR_SEQUENCE, "").replace(/\r\n?/g, "\n").split("\n");
+  const rows = plainReadRows(freshText);
   for (const profile of loadProfiles().values()) {
     const frame = findInputFrame(plainRows(rows), profile.idle);
     if (frame === null) continue;
