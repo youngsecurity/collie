@@ -443,9 +443,8 @@ export interface MuxReadHint {
 /**
  * A pane's screen as the multiplexer rendered it.
  *
- * `text` carries colour/weight escapes and nothing else — no cursor moves, no alternate-screen
- * switches, nothing that would need an emulator to interpret (ADR 0008). It is parsed for colour and
- * rendered as text nodes; that is the XSS boundary, and it does not move.
+ * Styled reads may carry SGR and OSC 8 links, but no cursor moves or screen switches that
+ * need an emulator (ADR 0008). The renderer validates web targets and keeps labels as text nodes.
  */
 export interface MuxGrid {
   readonly paneId: string;

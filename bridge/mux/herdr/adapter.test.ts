@@ -246,6 +246,24 @@ describe("readGrid viewport: the live screen, whatever the operator's scroll", (
     ]);
   });
 
+  test("a scrolled pane preserves OSC 8 only for styled reads", async () => {
+    const text = "\u001b]8;;https://example.org\u001b\\issue\u001b]8;;\u001b\\";
+    class Linked extends FakeHerdr {
+      override async readPane(): Promise<PaneRead> {
+        return { pane_id: "x", text, truncated: false, revision: 1 };
+      }
+    }
+    const fake = new Linked();
+    const { id } = await agentPane(fake);
+    fake.scrollPane(id, 5);
+    const mux = new HerdrMux(fake, () => []);
+    const request = { scope: "viewport", lines: 120 } as const;
+    const styled = await mux.readGrid(id, { ...request, styling: "preserve" });
+    const plain = await mux.readGrid(id, { ...request, styling: "strip" });
+    expect(styled.ok && styled.value.text).toBe(text);
+    expect(plain.ok && plain.value.text).toBe("issue");
+  });
+
   test("a text read of a scrolled pane cuts every CSI sequence, not only plain SGR", async () => {
     class Painted extends FakeHerdr {
       override async readPane(): Promise<PaneRead> {

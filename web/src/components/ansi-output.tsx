@@ -287,8 +287,8 @@ const TABLE_RUN_CLASS =
 // can't contain a newline, so no match straddles the inter-line separators.)
 //
 // Autolinked URLs (lib/links.ts) live in that SAME coordinate space and are applied over the raw
-// blocks too, as anchors wrapping the find-highlighted runs. Only `http(s)://` text becomes a web
-// link, and the href is the matched text itself — no scheme can appear that wasn't printed by the agent.
+// blocks too, as anchors wrapping the find-highlighted runs. A printed URL takes precedence over
+// any hidden OSC 8 destination. Other labels can use the parser's validated HTTP(S) target.
 // The one other link is a file path the agent printed (ADR 0088): its href is an in-app Files
 // address the screen's opener built from a root-relative path, never the printed text.
 //
@@ -520,21 +520,24 @@ export const AnsiOutput = memo(function AnsiOutput({
   // A segment's text → nodes: autolinked URLs as anchors, wrapping find-highlighted runs. Two
   // splits over one coordinate space, links outermost, so a find hit *inside* a URL still lights up.
   // A URL that straddles a colour change yields one <a> per segment slice, each with the same href.
-  const renderSegment = (run: string, start: number): ReactNode => {
-    if (links.length === 0) return renderFind(run, start);
+  const renderSegment = (run: string, start: number, labelHref?: string): ReactNode => {
+    if (links.length === 0 && !labelHref) return renderFind(run, start);
     let at = start;
     return splitSegment(run, start, links).map((p, i) => {
       const pieceStart = at;
       at += p.text.length;
-      if (p.matchIndex === null) return <Fragment key={i}>{renderFind(p.text, pieceStart)}</Fragment>;
-      const link = links[p.matchIndex]!;
-      const onOpen = link.onOpen;
+      // A printed URL wins over OSC 8, but a guessed file path does not.
+      const match = p.matchIndex === null ? undefined : links[p.matchIndex];
+      const link = labelHref && match?.onOpen ? undefined : match;
+      const href = link?.href ?? labelHref;
+      if (!href) return <Fragment key={i}>{renderFind(p.text, pieceStart)}</Fragment>;
+      const onOpen = link?.onOpen;
       if (onOpen !== undefined) {
         // A file path stays in the app: a plain tap opens Files, a modified click is the browser's.
         return (
           <a
             key={i}
-            href={link.href}
+            href={href}
             onClick={(e) => {
               if (e.defaultPrevented || !isPlainClick(e)) return;
               e.preventDefault();
@@ -547,7 +550,7 @@ export const AnsiOutput = memo(function AnsiOutput({
         );
       }
       return (
-        <a key={i} href={link.href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+        <a key={i} href={href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
           {renderFind(p.text, pieceStart)}
         </a>
       );
@@ -579,7 +582,7 @@ export const AnsiOutput = memo(function AnsiOutput({
           style={segmentStyle(s, mutedForeground)}
           className={segmentClassName(s)}
         >
-          {renderSegment(s.text, segStart)}
+          {renderSegment(s.text, segStart, s.href)}
         </span>
       );
     });

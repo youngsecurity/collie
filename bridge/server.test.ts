@@ -60,6 +60,7 @@ import {
   durableConversationItems,
   reopenConversation,
   hasSplitUrl,
+  stripSgr,
   paneReadResponse,
   paneChat,
   paneHistory,
@@ -6110,6 +6111,11 @@ describe("update status peers — the legs of a crew-wide run", () => {
     expect(accepted[1]).toContain("run, runId");
     for (const body of accepted) expect(body).toMatch(/\brunId\b/);
   });
+});
+
+test("plain screen text excludes OSC link destinations, even beside SGR", () => {
+  const text = "\u001b]8;id=pi;https://example.org/a;b\u0007\u001b[4mLabel\u001b[0m\u001b]8;;\u001b\\ next";
+  expect(stripSgr(text)).toBe("Label next");
 });
 
 describe("hasSplitUrl — is a URL cut by the pane's column edge?", () => {
