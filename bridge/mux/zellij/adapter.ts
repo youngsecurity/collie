@@ -713,6 +713,7 @@ function toMuxPane(
     status: "unknown",
     // A bound rather than a measurement — see ASSUMED_SCROLLBACK_LINES.
     readableLines: raw.contentRows + ASSUMED_SCROLLBACK_LINES,
+    viewportRows: raw.contentRows,
   };
   // The raw fact, reported as one: `terminal_command` is what zellij was asked to run here, which is
   // NOT who runs here (the header, and ../types.ts § MuxPane.agent). `agent` above stays `"shell"`.

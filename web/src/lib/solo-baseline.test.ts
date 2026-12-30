@@ -176,6 +176,8 @@ const AGENT_VIEW_KEYS = {
   instance: true,
   // Not a crew dimension: the pane's usage dots (bridge/usage.ts), present only while the statusLine wrapper reports them.
   usage: true,
+  // Not a crew dimension: the pane's height in rows (this fork, issue 189), which sizes a pi answer. Present only where the multiplexer reports it.
+  viewportRows: true,
 } satisfies Record<keyof AgentView, true>;
 
 const DEVICE_AUTH_KEYS = {
@@ -315,6 +317,7 @@ describe("solo zero-tax — the client's mirror types carry no crew dimension", 
       "todos",
       "turnId",
       "usage",
+      "viewportRows",
       "workspaceId",
       "workspaceLabel",
       "workspaceNumber",

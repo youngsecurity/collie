@@ -444,6 +444,7 @@ export class TernMux implements MuxAdapter {
             status: "unknown",
             terminalTitle: b.title ?? undefined,
             readableLines: (b.rows ?? 24) + 10000,
+            viewportRows: b.rows ?? undefined,
           };
           panes.push(pane);
         }

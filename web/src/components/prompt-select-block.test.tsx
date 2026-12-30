@@ -987,6 +987,14 @@ describe("PromptSelectBlock, a stock pi question's custom answer", () => {
     expect(onAction).toHaveBeenCalledWith({ kind: "feedback", text: "Navy\nwith a white stripe" });
   });
 
+  // This fork, issue 189: pi's editor shows 30% of the pane's rows before it scrolls, five at least.
+  it("says how many lines fit on a pane 76 rows high", async () => {
+    const user = userEvent.setup();
+    render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} onAction={vi.fn()} paneRows={76} />);
+    await user.click(screen.getByRole("button", { name: OFFER }));
+    expect(screen.getByText(/Up to 22 lines/)).toBeInTheDocument();
+  });
+
   it("offers nothing on a free-text row whose keys were never measured (OmO)", () => {
     const model = piModel("pi--omo-v5130-single-described.txt");
     expect(model.feedback?.purpose).toBe("free-text");

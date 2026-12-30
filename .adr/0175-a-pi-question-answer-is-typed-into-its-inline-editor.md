@@ -68,7 +68,8 @@ Escape goes back to the list.
 5. **Up to five lines, and five editor rows once wrapped.** The draft is split at its line breaks
    (CRLF and CR too), each line is sanitised on its own, blank lines at the ends are dropped and
    blank lines inside are kept. Each of these is refused before any key, with the draft kept in the
-   phone's editor: more than `MAX_ANSWER_LINES` (5) lines, or more than five rows once each line is
+   phone's editor: more than `answerRows` lines (five until 2026-12-30, since then sized by the
+   pane's height, see the addendum), or more than that many rows once each line is
    wrapped at the dialog's width less four columns (`rowsOf`), because pi-tui's Editor shows at
    least five rows before it scrolls and a scrolled editor no longer shows the whole answer; a last
    line ending in a backslash, because pi-tui's Editor turns `\` then Enter into a line break, so
@@ -160,3 +161,43 @@ and bridge. That run confirmed these three on Herdr; on tmux they are still owed
 
 A clear key for a filled editor, OmO and gentle-pi each need their own measurement and are not
 decided here.
+
+## Addendum, 2026-12-30: the line limit follows the pane's height (issue 189)
+
+Decision 5 held every answer to five lines, the fewest rows pi-tui's Editor shows before it scrolls.
+The operator could not answer a question in five lines and reported the feature as useless to him.
+
+pi-tui's Editor shows `max(5, floor(rows * 0.3))` rows, where `rows` is the terminal's height
+(`components/editor.js`). Measured on 2026-12-30 with pi-tui 1.12.0's own Editor class, a stand-in
+terminal of each height and a text of each length:
+
+| Terminal rows | Rows shown | First length with a scroll mark in the border |
+| --- | --- | --- |
+| 24 | 7 | 8 lines |
+| 40 | 12 | 13 lines |
+| 76 | 22 | 23 lines |
+| 120 | 36 | 37 lines |
+
+**The limit is now that number.** `answerRows(paneRows)` in `web/src/lib/pi-answer.ts` is the bound on
+lines and on wrapped rows alike. The reason for a bound is unchanged: the answering Enter stands on
+a read of the whole answer, and a scrolled editor hides part of it.
+
+- **The pane's height comes from the bridge.** `AgentView.viewportRows` is new: Herdr's
+  `scroll.viewport_rows`, tmux's `pane_height`, and the row counts zellij, TUIOS and tern report.
+  The phone passes it to the answer recipe and to the card, which says "Up to 22 lines" on a pane
+  76 rows high.
+- **With no height the limit is five,** as before: an older bridge, a crew member that has not
+  updated, a multiplexer that reports none.
+- **The reader takes a taller editor.** `MAX_ANSWER_ROWS` in `harness/pi/ask.ts` went from 8 to 60, a
+  pane 200 rows high. A scrolled editor still does not read: its two rules differ.
+
+**Not measured on a phone yet:** an answer of more than five lines through a live pi. Each line is
+still proven on the screen before the next key, so an editor that showed fewer rows than this rule
+says would stop the recipe before the answering Enter, with the text left in the editor.
+
+**Still refused:** an answer longer than the editor shows. Typing past it would need a proof that
+does not depend on seeing every row at the end, which is not designed here.
+
+Trail: [issue 189](https://github.com/youngsecurity/collie/issues/189) · `web/src/lib/pi-answer.ts`
+(`answerRows`) · `web/src/lib/harness/pi/ask.ts` (`MAX_ANSWER_ROWS`) · `bridge/mux/types.ts`
+(`MuxPane.viewportRows`) · `web/src/lib/pi-answer.test.ts` · `web/src/lib/harness/pi/ask.test.ts`.

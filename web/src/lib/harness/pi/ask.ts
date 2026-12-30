@@ -105,8 +105,11 @@ const EDITOR_RULE = /^ ─{8,}$/;
 const EDITOR_MARK = " ✎";
 /** Rows the editor's label may take above its top rule (`Your answer:`, wrapped on a narrow pane). */
 const MAX_EDITOR_LABEL_ROWS = 3;
-/** Rows of text an answer editor may hold and still be read. */
-const MAX_ANSWER_ROWS = 8;
+/** Rows of text an answer editor may hold and still be read. pi-tui's Editor shows up to 30% of the
+ *  terminal's rows before it scrolls (lib/pi-answer.ts `answerRows`), so 60 covers a pane 200 rows
+ *  high. It was 8 while an answer was held to five rows (this fork, issue 189). A scrolled editor
+ *  puts a scroll mark in one of its rules, the two rules then differ, and this reader returns null. */
+const MAX_ANSWER_ROWS = 60;
 /** A header row, one space in. */
 const HEADER_ROW = /^ \S/;
 /** A row at column 0: the footer and the header block of a frameless dialog. */
