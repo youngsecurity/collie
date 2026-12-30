@@ -12,6 +12,8 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import { fetchPane, sendKeys } from "@/lib/api";
+import { resetKeptAnswers } from "@/lib/answer-drafts";
+import { markLive } from "@/lib/liveness";
 import { parseAnsi } from "@/lib/ansi";
 import { splitLines, type MultiSelectModel } from "@/lib/blocks";
 import { detectMultiSelect } from "@/lib/harness/claude/multi-select";
@@ -254,6 +256,25 @@ describe("MultiSelectBlock — as a step of a wizard", () => {
 describe("MultiSelectBlock — the answer field", () => {
   const OFFER = "Type your own answer";
   const capture = (name: string) => fixtureModel(`claude--v2299-ask-field-${name}.txt`);
+
+  // This fork, issue 184: the answer being written is kept for this pane and question while the card is
+  // off screen (lib/answer-drafts.ts), as on the single-question card.
+  it("an answer being written comes back when the card mounts again over the same question, and no other", async () => {
+    resetKeptAnswers();
+    markLive("w1:p1");
+    const user = userEvent.setup();
+    const shown = render(<MultiSelectBlock multi={capture("multi-ticked-empty")} paneId="w1:p1" onAction={vi.fn()} onAnswer={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: OFFER }));
+    await user.type(screen.getByRole("textbox", { name: "Answer text" }), "half an answer");
+    shown.unmount();
+    const back = render(<MultiSelectBlock multi={capture("multi-ticked-empty")} paneId="w1:p1" onAction={vi.fn()} onAnswer={vi.fn()} />);
+    expect(screen.getByRole("textbox", { name: "Answer text" })).toHaveValue("half an answer");
+    back.unmount();
+    const first = capture("multi-ticked-empty");
+    if (first.phase === "review") throw new Error("the capture is a review page, not a question");
+    render(<MultiSelectBlock multi={{ ...first, question: "Another question?" }} paneId="w1:p1" onAction={vi.fn()} onAnswer={vi.fn()} />);
+    expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+  });
 
   it("the offer opens the editor, which says the answer becomes a ticked choice", async () => {
     const user = userEvent.setup();

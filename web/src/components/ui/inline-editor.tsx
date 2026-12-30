@@ -44,6 +44,11 @@ export interface InlineEditorProps {
   /** Something the caller must say before the person sends again, drawn between the label and the
    *  field. The caller owns its words and its semantics (a `role="status"` element, say). */
   notice?: ReactNode;
+  /** The caret or selection to open with, start and end: an editor given back the text it held before
+   *  its card left the screen (lib/answer-drafts.ts). Read once, on mount. */
+  selection?: readonly [number, number] | null;
+  /** Told the caret or selection whenever it may have moved, so the caller can keep it. */
+  onSelectionChange?: (selection: readonly [number, number]) => void;
 }
 
 export function InlineEditor({
@@ -64,15 +69,23 @@ export function InlineEditor({
   busy,
   busyAriaLabel,
   notice,
+  selection,
+  onSelectionChange,
 }: InlineEditorProps) {
   // Focused from an effect rather than with `autoFocus`: the attribute only acts on the very first
   // mount of the element, and it gives assistive tech no chance to announce the surrounding panel
   // first. Mounting IS opening here — the caller renders the editor when it opens it — so the focus
   // runs once, on mount.
   const ref = useRef<HTMLTextAreaElement>(null);
+  // The selection to open with is read at mount only, like the focus: later renders carry the live one.
+  const opening = useRef(selection ?? null);
   useEffect(() => {
-    ref.current?.focus();
+    const field = ref.current;
+    if (field === null) return;
+    field.focus();
+    if (opening.current !== null) field.setSelectionRange(opening.current[0], opening.current[1]);
   }, []);
+  const tellSelection = (field: HTMLTextAreaElement) => onSelectionChange?.([field.selectionStart, field.selectionEnd]);
 
   return (
     <div className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
@@ -88,7 +101,11 @@ export function InlineEditor({
         id={id}
         ref={ref}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          tellSelection(e.target);
+        }}
+        onSelect={(e) => tellSelection(e.currentTarget)}
         maxLength={maxLength}
         rows={3}
         aria-label={textAriaLabel}

@@ -14,6 +14,8 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import { fetchPane, sendKeys } from "@/lib/api";
+import { resetKeptAnswers } from "@/lib/answer-drafts";
+import { markLive } from "@/lib/liveness";
 import { parseAnsi } from "@/lib/ansi";
 import { splitLines, type WizardModel } from "@/lib/blocks";
 import { detectWizard } from "@/lib/harness/claude/wizard";
@@ -122,6 +124,25 @@ describe("WizardBlock — question step presentation", () => {
 // wizard's one extra lock — while the field has the keyboard, `Left`/`Right` move its caret.
 describe("WizardBlock — the answer field", () => {
   const OFFER = "Type your own answer";
+
+  // This fork, issue 184: the answer being written is kept for this pane and question while the card is
+  // off screen (lib/answer-drafts.ts), as on the single-question card.
+  it("an answer being written comes back when the card mounts again over the same question, and no other", async () => {
+    resetKeptAnswers();
+    markLive("w1:p1");
+    const user = userEvent.setup();
+    const shown = render(<WizardBlock wizard={fixtureModel("claude--wizard-q1.txt")} paneId="w1:p1" onAction={vi.fn()} onAnswer={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: OFFER }));
+    await user.type(screen.getByRole("textbox", { name: "Answer text" }), "half an answer");
+    shown.unmount();
+    const back = render(<WizardBlock wizard={fixtureModel("claude--wizard-q1.txt")} paneId="w1:p1" onAction={vi.fn()} onAnswer={vi.fn()} />);
+    expect(screen.getByRole("textbox", { name: "Answer text" })).toHaveValue("half an answer");
+    back.unmount();
+    const first = fixtureModel("claude--wizard-q1.txt");
+    if (first.phase === "review") throw new Error("the capture is a review page, not a question");
+    render(<WizardBlock wizard={{ ...first, question: "Another question?" }} paneId="w1:p1" onAction={vi.fn()} onAnswer={vi.fn()} />);
+    expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+  });
 
   it("the offer opens the editor, which says that sending moves on", async () => {
     const user = userEvent.setup();

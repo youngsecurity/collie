@@ -11,6 +11,8 @@ const editor: AnswerEditor = {
   editorOpen: true,
   draft: "",
   setDraft: () => {},
+  selection: null,
+  setSelection: () => {},
   moved: null,
   questionMoved: null,
   open: () => {},

@@ -41,6 +41,10 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 - **A Pi question takes a longer answer.** An answer in your own words was refused above five lines. The limit now follows the height of the pane: Pi's answer editor shows 30% of the pane's rows before it scrolls, so a pane 76 rows high takes 22 lines, and the card says how many fit. Five is still the limit where the height is not known. Closes #189.
 
+### Fixed
+
+- **An answer you are writing survives a visit to history.** Tapping "Show entire history" while you wrote an answer on a question card threw the answer away. It now comes back with its text, line breaks and caret when you return to the same question. It is never given to another question or another pane, nothing is sent on the way, and it is kept in memory only. Part of #184.
+
 ## [1.27.4+ys.1] - 2026-12-30
 
 ### Changed
