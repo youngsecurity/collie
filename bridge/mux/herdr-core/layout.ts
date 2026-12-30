@@ -251,6 +251,8 @@ function toPane(terminal: WireTerminal, place: PanePlace): MuxPane {
   const { agent, status } = agentOf(terminal.status, terminal.foreground);
   const pane: MutableMuxPane = {
     paneId: terminal.address,
+    // The terminal's own rows, as the program in it sees them (HC_API.md, the terminal record).
+    viewportRows: terminal.rows > 0 ? terminal.rows : undefined,
     spaceId: place.space.id,
     spaceLabel: place.label,
     spaceNumber: place.spaceNumber,

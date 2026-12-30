@@ -37,6 +37,11 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 ## [Unreleased]
 
+### Fixed
+
+- **A kept answer is tied to the question's choices.** An answer you were writing came back for any question with the same words. It now also needs the same choices, so a question asked again with other options opens empty. A notice that the question or the field moved comes back with the answer, and an answer that is being sent is not offered back as unsent.
+- **The longer Pi answer limit also works on Herdr core, and stops at 60 lines.** Herdr core panes did not report their height, so they kept the five-line limit. A pane taller than 200 rows allowed more lines than Collie can read back. TUIOS panes keep the five-line limit until their height is measured.
+
 ## [1.27.4+ys.2] - 2026-12-30
 
 ### Changed

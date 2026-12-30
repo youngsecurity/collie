@@ -30,6 +30,18 @@ const inSpace = (space: string, tab: string, where = ""): Record<string, string>
   where === "" ? { "herdr.space": space, "herdr.tab": tab } : { "herdr.space": space, "herdr.tab": tab, where };
 
 describe("the herdr-core snapshot mapping", () => {
+  // This fork, issue 189: the phone sizes a pi answer by the pane's height.
+  test("a pane carries the terminal's rows as its height, and none when the core reports no rows", () => {
+    const snapshot = toSnapshot(
+      [terminal({ address: "t1", rows: 40, labels: inSpace("spA", "tbA1") }), terminal({ address: "t2", rows: 0, labels: inSpace("spA", "tbA2") })],
+      LAYOUT,
+      "/home/dev",
+    );
+    const rows = new Map(snapshot.panes.map((pane) => [pane.paneId, pane.viewportRows]));
+    expect(rows.get("t1")).toBe(40);
+    expect(rows.get("t2")).toBeUndefined();
+  });
+
   test("labels place a terminal; the document names and orders spaces and tabs", () => {
     const snapshot = toSnapshot(
       [

@@ -95,9 +95,14 @@ its text, the field text and question it was opened over, and the caret. A card 
 over the same question opens with them. This holds for the three cards that share the editor: the
 single question (a pi custom answer included), the wizard step and the multi-select question.
 
-- **One question only.** The question is told apart as the editor already tells it: its words and its
-  step, and for pi its caption and core signature. A card that mounts over another question opens
-  empty, and the kept answer is dropped, so it cannot come back later either.
+- **One question only.** The question is known by its words, its step and its choices (the card's core
+  signature, or its option labels): the same words asked again with other choices are another
+  question. A card that mounts over another question opens empty, and the kept answer is dropped, so
+  it cannot come back later either.
+- **A notice comes back with it.** When a Send found the field or the question moved, the notice it
+  raised is kept too, so the next Send is not a surprise.
+- **Not while it is being sent.** An answer on its way is not offered back as unsent. If the send
+  fails, it is unsent again.
 - **Nothing is sent by it.** Giving the text back fills the editor. Send is still the person's tap,
   and rule 3 above (clear only what was seen) and the moved-question check run on that tap as before.
 - **In memory only.** No storage, no request, no count. A reload of the app forgets it, as it forgets

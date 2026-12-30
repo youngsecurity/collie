@@ -68,7 +68,9 @@ export function MultiSelectBlock({ multi, lines, onAction, onAnswer, disabled, p
   const [sending, setSending] = useState<string | null>(null);
   // The review page asks nothing and has no field: no answer is kept for it.
   const asked = multi.phase === "review" ? { question: "", step: "" } : { question: multi.question, step: stepOf(multi.steps) };
-  const editor = useAnswerEditor(answerMemoryOf(paneId, scope, "multi-select", asked));
+  // The question's options, ticked or not, for the kept answer's identity.
+  const choices = multi.phase === "checkbox" ? multi.options.map((option) => option.label).join("\n") : "";
+  const editor = useAnswerEditor(answerMemoryOf(paneId, scope, "multi-select", asked, choices));
   const locked = Boolean(disabled) || sending !== null;
   const answerLocked = locked || offline;
 
