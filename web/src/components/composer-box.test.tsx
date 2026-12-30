@@ -54,6 +54,7 @@ async function readyBox(): Promise<HTMLElement> {
 
 const field = () => screen.getByPlaceholderText<HTMLTextAreaElement>(/type a reply/i);
 const primary = () => document.querySelector<HTMLElement>('[data-slot="composer-primary"]')!;
+const mic = () => document.querySelector<HTMLElement>('[data-slot="composer-mic-draft"]')!;
 const sendButton = () => screen.queryByRole("button", { name: "Send" });
 
 beforeAll(() => {
@@ -87,19 +88,20 @@ describe("Composer layout=box", () => {
     expect(field().className).toMatch(/flex-1/);
   });
 
-  it("rests as one row: attach, the field, and the microphone as the main button, with no Send", async () => {
+  // This fork (issue 188; ADR 0057, fork addendum): Send keeps the main button on an empty box, dim, and the microphone
+  // stands beside it. Upstream rests with the microphone as the main button and no Send.
+  it("rests as one row: the field, attach, the microphone, and a dim Send as the main button", async () => {
     renderComposer({ layout: "box" });
     const box = await readyBox();
     expect(box).toHaveAttribute("data-layout", "box");
     expect(box).toHaveAttribute("data-box", "rest");
     // Everything stands on the first row of the grid.
     const attach = screen.getByRole("button", { name: /attach file/i });
-    for (const el of [attach, field(), primary()]) expect(el.className).toMatch(/row-start-1/);
-    expect(primary()).toHaveAccessibleName(/record a voice message/i);
+    for (const el of [attach, field(), mic(), primary()]) expect(el.className).toMatch(/row-start-1/);
+    expect(primary()).toBe(sendButton());
     expect(primary().className).toMatch(/\bbg-primary\b/);
-    // An empty box has no Send today (the microphone takes the slot), and none is drawn here.
-    expect(sendButton()).toBeNull();
-    expect(document.querySelector('[data-slot="composer-mic-draft"]')).toBeNull();
+    expect(primary()).toHaveAttribute("aria-disabled", "true");
+    expect(mic()).toHaveAccessibleName(/record a voice message/i);
   });
 
   it("stays one row when the empty box is focused: the caret alone takes no room", async () => {
@@ -110,7 +112,8 @@ describe("Composer layout=box", () => {
     expect(field()).toHaveFocus();
     expect(box).toHaveAttribute("data-box", "rest");
     expect(field().className).toMatch(/row-start-1/);
-    expect(primary()).toHaveAccessibleName(/record a voice message/i);
+    expect(primary()).toBe(sendButton());
+    expect(mic().className).toMatch(/row-start-1/);
   });
 
   it("opens on the first character: the field takes the full width and the buttons drop under it", async () => {
@@ -194,19 +197,35 @@ describe("Composer layout=box", () => {
     expect(field()).toHaveFocus();
   });
 
-  it("rests as [field][Attach][main] and opens to a field of its own text, with no minimum height", async () => {
+  it("rests as [field][Attach][mic][Send] and opens to a field of its own text, with no minimum height", async () => {
     const user = userEvent.setup();
     renderComposer({ layout: "box" });
-    await readyBox();
+    const box = await readyBox();
     const attach = screen.getByRole("button", { name: /attach file/i });
-    // At rest Attach stands beside the main button, at the right, and the field takes the first cell.
+    // At rest the buttons stand at the right, and the field takes the first cell.
+    expect(box.className).toMatch(/grid-cols-\[1fr_auto_auto_auto\]/);
     expect(field().className).toMatch(/col-start-1/);
     expect(attach.className).toMatch(/col-start-2/);
-    expect(primary().className).toMatch(/col-start-3/);
+    expect(mic().className).toMatch(/col-start-3/);
+    expect(primary().className).toMatch(/col-start-4/);
     await user.type(field(), "a");
     // Open, the field is as tall as its text: nothing reserves three lines.
     expect(field().className).not.toMatch(/min-h-/);
     expect(attach.className).toMatch(/col-start-2/);
+    expect(mic().className).toMatch(/col-start-3/);
+    expect(primary().className).toMatch(/col-start-4/);
+    for (const el of [attach, mic(), primary()]) expect(el.className).toMatch(/row-start-3/);
+  });
+
+  it("rests as [field][Attach][Send] where no speech is set up", async () => {
+    server.use(http.get("/api/config", () => HttpResponse.json({ push: false, vapidPublicKey: "" })));
+    renderComposer({ layout: "box" });
+    await waitFor(() => expect(sendButton()).not.toBeNull());
+    const box = document.querySelector<HTMLElement>('[data-slot="composer-box"]')!;
+    expect(screen.queryByRole("button", { name: /record a voice message/i })).toBeNull();
+    expect(box.className).toMatch(/grid-cols-\[1fr_auto_auto\]/);
+    expect(screen.getByRole("button", { name: /attach file/i }).className).toMatch(/col-start-2/);
+    expect(primary().className).toMatch(/col-start-3/);
   });
 
   it("gives the circles 6px of air from the border and from each other", async () => {
@@ -216,16 +235,19 @@ describe("Composer layout=box", () => {
     expect(box.className).toMatch(/gap-x-1\.5/);
   });
 
-  it("mirrors for the left hand: Send on the outer left, Attach beside it, the field after them", async () => {
+  it("mirrors for the left hand: Send on the outer left, the microphone, Attach, the field after them", async () => {
     const user = userEvent.setup();
     renderComposer({ layout: "box", hand: "left" });
-    await readyBox();
+    const box = await readyBox();
     const attach = screen.getByRole("button", { name: /attach file/i });
+    expect(box.className).toMatch(/grid-cols-\[auto_auto_auto_1fr\]/);
     expect(primary().className).toMatch(/col-start-1/);
-    expect(attach.className).toMatch(/col-start-2/);
-    expect(field().className).toMatch(/col-start-3/);
+    expect(mic().className).toMatch(/col-start-2/);
+    expect(attach.className).toMatch(/col-start-3/);
+    expect(field().className).toMatch(/col-start-4/);
     await user.type(field(), "a");
     expect(primary().className).toMatch(/col-start-1/);
+    expect(mic().className).toMatch(/col-start-2/);
     expect(attach.className).toMatch(/col-start-3/);
   });
 
@@ -240,16 +262,22 @@ describe("Composer layout=box", () => {
       vi.unstubAllGlobals();
     });
 
-    it("animates the buttons that appear when the box opens", async () => {
+    // This fork (issue 188): the microphone stands in the box at rest too, so no button is new in the
+    // open shape. The buttons move from the one row to the row under the field. jsdom measures every
+    // rect as zero, so this case gives each element the top of the grid row its class names.
+    it("animates the buttons that move when the box opens", async () => {
+      const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const top = /row-start-3/.test(this.className) ? 80 : /row-start-2/.test(this.className) ? 40 : 0;
+        return new DOMRect(0, top, 36, 36);
+      });
       const user = userEvent.setup();
       renderComposer({ layout: "box" });
       await readyBox();
       await user.click(field());
       expect(animate).not.toHaveBeenCalled();
       await user.type(field(), "a");
-      // The ghost microphone is new in the open shape and fades in (jsdom measures every rect as
-      // zero, so no move is played; the geometry is covered in hooks/use-flip.test.ts).
       expect(animate).toHaveBeenCalled();
+      rect.mockRestore();
     });
 
     it("plays nothing under prefers-reduced-motion", async () => {

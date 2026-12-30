@@ -31,6 +31,9 @@ import { cn } from "@/lib/utils";
 // bottom, as the real box is, so OK lands on the mic and a second tap on the same spot finishes. Under
 // `hand="left"` the row runs mirrored exactly as the composer's does, OK on the left.
 //
+// THIS FORK (issue 188; ADR 0057, fork addendum): the composer's microphone stands one slot before the row's end,
+// and Send keeps the end. So the row keeps one empty slot of the same size after OK, where Send is.
+//
 // ONE MOVING THING AT A TIME at the OK button. While the clip records, the ring around OK is the
 // silence countdown, closing over SILENCE_FINISH_MS (2 s) once speech has been heard. While it transcribes, the ring is
 // ONE rotating arc on its own track, OK keeps its static check, dimmed and disabled, and there is no
@@ -297,6 +300,8 @@ export function VoiceTakeover({
             </span>
           )}
         </div>
+        {/* Send's slot in the composer underneath (this fork, issue 188): empty, so OK stands on the mic. */}
+        <span aria-hidden data-slot="voice-takeover-send-slot" className="size-9 shrink-0" />
       </div>
     </div>
   );

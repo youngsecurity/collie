@@ -27,7 +27,7 @@ export const DEF: SectionDef = {
   id: "composer-box",
   title: "Composer box",
   intent:
-    "The reply box in its second layout. At rest it is one slim row: the field, then Attach, then the microphone as the main button, and a tap that only brings the caret stays one row. It opens upward when there is text, a chip or Type mode: the field takes the full width, one line tall to start, and the buttons drop to a row of their own at the right: Attach, the small microphone, and Send as the main button. The change glides in about 200 ms, and empties back to one row when the draft is cleared. The belt above does not change. Each card is the real composer on a Claude pane, with layout set to box.",
+    "The reply box in its second layout. At rest it is one slim row: the field, then Attach, the microphone, and Send as the main button (dim while the box is empty), and a tap that only brings the caret stays one row. It opens upward when there is text, a chip or Type mode: the field takes the full width, one line tall to start, and the buttons drop to a row of their own at the right: Attach, the small microphone, and Send as the main button. The change glides in about 200 ms, and empties back to one row when the draft is cleared. The belt above does not change. Each card is the real composer on a Claude pane, with layout set to box.",
 };
 
 const PREFS = {
@@ -94,7 +94,7 @@ const CASES: readonly CaseDef[] = [
     n: 1,
     title: "At rest",
     reach: "Settings -> Appearance -> Composer, once a theme chooses it. An empty pane box that is not tapped.",
-    note: "One row. The field's one line, Attach (Plus) beside the microphone, and the microphone as the filled main button. No Send: an empty box has none today either.",
+    note: "One row. The field's one line, Attach (Plus), the microphone, and Send as the filled main button, dim because there is nothing to send.",
     surface: IDLE,
   },
   {
