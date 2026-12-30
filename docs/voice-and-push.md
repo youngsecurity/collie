@@ -8,9 +8,9 @@ browser notifications that trigger when an agent is waiting for input.
 A **microphone button in the composer**, and a **hands-free switch** in **Settings → Voice**. Tap the button,
 speak, and the transcript lands in the message box for you to read and send. With hands-free on it is
 sent for you — down the same guarded reply path a typed message takes, never around it. The
-microphone **is** the round button at the end of the row, for as long as the box is empty; the first
-character you type turns it back into Send. You dictate a message or you type one, so there is one
-primary action rather than two competing for the width of the field.
+microphone stands beside the attach button, next to Send, whether the box is empty or holds a draft.
+Send keeps the round button at the end of the row and is dim while there is nothing to send. So you
+can type a message or dictate one without either button taking the other's place.
 
 While you speak, a recorder covers the whole composer, belt and box, and adds no height, so the
 screen above never moves. **OK** stands where the mic was and finishes the clip. The **bin** at the far

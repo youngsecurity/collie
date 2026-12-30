@@ -23,8 +23,9 @@ vi.mock("@/lib/liveness", async (importOriginal) => ({
   useLive: () => true,
 }));
 
-// Issue 573: the round button is the microphone only on an empty box, so a box holding a draft or a
-// chip needs a second microphone beside Attach, or a person cannot dictate a second clip into it.
+// Upstream issue 573: a box holding a draft or a chip has a microphone beside Attach, so a person can
+// dictate a second clip into it. This fork (issue 188; ADR 0057, fork addendum): that microphone is the only one, on
+// an empty box too, and the round button is always Send.
 
 const CONFIG_WITH_STT: BridgeConfig = {
   push: false,
@@ -88,12 +89,16 @@ afterEach(() => {
 });
 
 describe("Composer, a microphone beside Attach while the box holds a draft", () => {
-  it("shows the round microphone alone on an empty box, with no second one", async () => {
+  it("shows one microphone beside Attach on an empty box, and Send keeps the round slot, dim", async () => {
     renderComposer();
     const mic = await screen.findByRole("button", MIC);
     expect(screen.getAllByRole("button", MIC)).toHaveLength(1);
-    expect(mic).toHaveAttribute("data-slot", "composer-primary");
-    expect(document.querySelector('[data-slot="composer-mic-draft"]')).toBeNull();
+    expect(mic).toHaveAttribute("data-slot", "composer-mic-draft");
+    expect(mic).toBeEnabled();
+    expect(screen.getByRole("button", { name: /attach/i }).nextElementSibling).toBe(mic);
+    const send = screen.getByRole("button", { name: /^send$/i });
+    expect(send).toHaveAttribute("data-slot", "composer-primary");
+    expect(send).toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows one microphone beside Attach once there is a draft, and Send takes the round slot", async () => {
@@ -106,23 +111,34 @@ describe("Composer, a microphone beside Attach while the box holds a draft", () 
     expect(screen.getAllByRole("button", MIC)).toHaveLength(1);
     expect(mic).toHaveAttribute("data-slot", "composer-mic-draft");
     expect(mic).toBeEnabled();
-    expect(screen.getByRole("button", { name: /^send$/i })).toHaveAttribute("data-slot", "composer-primary");
+    const send = screen.getByRole("button", { name: /^send$/i });
+    expect(send).toHaveAttribute("data-slot", "composer-primary");
+    expect(send).not.toHaveAttribute("aria-disabled");
     // Beside Attach: the mic is the next control after it in the row.
     expect(screen.getByRole("button", { name: /attach/i }).nextElementSibling).toBe(mic);
   });
 
-  it("goes back to the round microphone when the draft is cleared", async () => {
+  it("keeps both buttons in their slots when the draft is cleared, and Send goes dim again", async () => {
     const user = userEvent.setup();
     renderComposer();
     const box = screen.getByPlaceholderText(/type a reply/i);
     await screen.findByRole("button", MIC);
     await user.type(box, "x");
-    await waitFor(() =>
-      expect(document.querySelector('[data-slot="composer-mic-draft"]')).not.toBeNull(),
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: /^send$/i })).not.toHaveAttribute("aria-disabled"));
     await user.clear(box);
-    await waitFor(() => expect(document.querySelector('[data-slot="composer-mic-draft"]')).toBeNull());
-    expect(await screen.findByRole("button", MIC)).toHaveAttribute("data-slot", "composer-primary");
+    await waitFor(() => expect(screen.getByRole("button", { name: /^send$/i })).toHaveAttribute("aria-disabled", "true"));
+    expect(screen.getAllByRole("button", MIC)).toHaveLength(1);
+    expect(screen.getByRole("button", MIC)).toHaveAttribute("data-slot", "composer-mic-draft");
+    expect(screen.getByRole("button", { name: /^send$/i })).toHaveAttribute("data-slot", "composer-primary");
+  });
+
+  it("returns focus to the microphone after a clip discarded on an empty box", async () => {
+    const user = userEvent.setup();
+    renderComposer();
+    await user.click(await screen.findByRole("button", MIC));
+    await waitFor(() => expect(screen.getByRole("button", { name: /finish and transcribe/i })).toHaveFocus());
+    await user.click(screen.getByRole("button", { name: /discard recording/i }));
+    await waitFor(() => expect(screen.getByRole("button", MIC)).toHaveFocus());
   });
 
   it("dictates a second clip into the draft at the caret and gives focus back to the same button", async () => {
