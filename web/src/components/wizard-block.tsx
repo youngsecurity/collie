@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { AlertTriangle, Check, Loader2 } from "lucide-react";
 
-import { AnswerFieldSurface, answerFieldCopy, stepOf, useAnswerEditor } from "@/components/answer-field-surface";
+import { AnswerFieldSurface, answerFieldCopy, answerMemoryOf, stepOf, useAnswerEditor } from "@/components/answer-field-surface";
 import { AnswerList } from "@/components/answer-list";
 import { WizardStepper } from "@/components/wizard-stepper";
 import type { StyledLine, WizardModel, WizardOption } from "@/lib/blocks";
@@ -61,9 +61,9 @@ export function WizardBlock({ wizard, lines, onAction, onAnswer, disabled, paneI
   const live = useLive(paneId ?? "", scope);
   const offline = stale === true || (paneId !== undefined && !live);
   const [sending, setSending] = useState<string | null>(null);
-  const editor = useAnswerEditor();
   const field = wizard.phase === "question" ? wizard.field : undefined;
   const asked = { question: wizard.phase === "question" ? wizard.question : "", step: stepOf(wizard.steps) };
+  const editor = useAnswerEditor(answerMemoryOf(paneId, scope, "wizard", asked));
   const locked = Boolean(disabled) || sending !== null || (field?.focused ?? false);
   const answerLocked = Boolean(disabled) || offline || sending !== null;
 

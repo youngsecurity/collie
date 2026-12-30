@@ -83,3 +83,34 @@ and not this one ([ADR 0175](./0175-a-pi-question-answer-is-typed-into-its-inlin
 It types only into an empty editor, since no clearing key was measured on pi, so rule 3 above has
 no counterpart there. Decision 1's "every other harness" now reads "every other harness and every
 other pi screen". Nothing above is rewritten.
+
+## Addendum (2026-12-30, this fork): an unsent answer is kept while its card is off screen (issue 184)
+
+The card's answer editor lived in the card's own state. "Show entire history" opens another route, the
+card unmounts, and the answer the person was writing was gone when they came back. The operator lost
+an answer to a pi question that way.
+
+**The open editor is now kept per pane and per card kind, for one question** (`web/src/lib/answer-drafts.ts`):
+its text, the field text and question it was opened over, and the caret. A card that mounts again
+over the same question opens with them. This holds for the three cards that share the editor: the
+single question (a pi custom answer included), the wizard step and the multi-select question.
+
+- **One question only.** The question is told apart as the editor already tells it: its words and its
+  step, and for pi its caption and core signature. A card that mounts over another question opens
+  empty, and the kept answer is dropped, so it cannot come back later either.
+- **Nothing is sent by it.** Giving the text back fills the editor. Send is still the person's tap,
+  and rule 3 above (clear only what was seen) and the moved-question check run on that tap as before.
+- **In memory only.** No storage, no request, no count. A reload of the app forgets it, as it forgets
+  the card. At most 24 are kept, the oldest dropped first.
+- **Forgotten** when the answer is sent, and when the person closes the editor.
+
+One keystroke changes the text and the caret in the same event, so the kept state is built in a ref
+and not from the render's state: the first browser run lost the text to the caret's write.
+
+Not decided here: why history is a separate page in the Terminal view, and whether it should load in
+place. That question stays open on issue 184.
+
+Trail: [issue 184](https://github.com/youngsecurity/collie/issues/184) · `web/src/lib/answer-drafts.ts` ·
+`web/src/components/answer-field-surface.tsx` (`useAnswerEditor`, `AnswerMemory`) ·
+`web/src/components/ui/inline-editor.tsx` · `web/src/components/prompt-select-block.test.tsx` ·
+`web/e2e/answer-draft-kept.spec.ts`.

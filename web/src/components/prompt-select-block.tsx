@@ -16,6 +16,7 @@ import {
   TypedFieldCard,
   EditorMovedNotice,
   answerFieldCopy,
+  answerMemoryOf,
   useAnswerEditor,
   type FeedbackCopy,
 } from "@/components/answer-field-surface";
@@ -279,16 +280,17 @@ export function PromptSelectBlock({ prompt, lines, onAction, disabled, paneId, s
   // One editor for whichever field this dialog carries: a dialog's field is either an answer or a plan
   // change, never both. The plan-change editor shows only over an empty field, so the editor's
   // seen-text check never holds a plan-change Send back; a question that changed under it does, once.
-  const editor = useAnswerEditor();
   const feedback = prompt.feedback;
-  const terminalFocused = feedback?.focused ?? false;
-  const locked = Boolean(disabled) || offline || sending !== null || terminalFocused;
   // pi's open answer editor leaves the card one button, the footer's way out, which is no character:
   // locking it would leave no way back from the phone (.adr/0175).
   const isCustom = feedback?.purpose === "custom-answer";
   // pi's three states of one question share its caption and core signature (.adr/0175); the dock
   // reuses this card for the next question, which may ask the same words with other choices.
   const asked = { question: prompt.question, step: isCustom ? `${prompt.caption ?? ""}\n${prompt.coreSignature}` : "" };
+  // The unsent text is kept for this question while the card is off screen (issue 184).
+  const editor = useAnswerEditor(answerMemoryOf(paneId, scope, "prompt-select", asked));
+  const terminalFocused = feedback?.focused ?? false;
+  const locked = Boolean(disabled) || offline || sending !== null || terminalFocused;
   const isAnswer = feedback?.purpose === "answer" || isCustom;
   // The answer recipe reaches a focused field itself, so the terminal's focus locks the options only.
   const answerLocked = Boolean(disabled) || offline || sending !== null;
