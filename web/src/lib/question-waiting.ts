@@ -59,6 +59,6 @@ export function waitingQuestionNote(entries: readonly ChatEntry[], blocks: reado
   const [only] = running;
   if (only === undefined || running.length !== 1) return {};
   if (blocks.filter(isQuestionDialog).length !== 1) return {};
-  const note = { id: only, note: t("chat.question.answerBelow") } satisfies CardWaiting;
+  const note = { id: only, note: t("chat.question.answerBelow"), below: true } satisfies CardWaiting;
   return { [only]: note };
 }

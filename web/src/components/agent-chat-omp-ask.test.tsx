@@ -154,16 +154,20 @@ function singleWorld(): World {
 }
 
 describe("AgentChat: a pending OMP ask", () => {
-  it("is drawn in Chat as history, and its options are not buttons", async () => {
+  // This fork, issues 179 and 180: while the dock draws the question, the Chat card does not draw it a
+  // second time. Upstream draws its options here as history rows; on a phone the two copies filled the
+  // screen. What this case guarded still holds: Chat never offers a second set of answer buttons.
+  it("is marked in Chat while the dock asks it, with no second copy of its options", async () => {
     mountWorld(singleWorld());
 
     expect(await screen.findByText(en["chat.tool.question"], { exact: true })).toBeInTheDocument();
-    expect(screen.getAllByText(QUESTION, { exact: true }).length).toBeGreaterThan(0);
+    expect(await screen.findByText(en["chat.question.answerBelow"])).toBeInTheDocument();
+    const dock = await screen.findByRole("group", { name: QUESTION });
     for (const label of ["Red", ANSWER]) {
-      const rows = screen.getAllByRole("listitem").filter((li) => li.textContent?.includes(label));
-      expect(rows).toHaveLength(1);
-      // History must never become a second, stale set of answer buttons.
-      expect(within(rows[0]!).queryAllByRole("button")).toHaveLength(0);
+      // The label stands once on the screen: the dock's button.
+      expect(screen.getAllByText(label, { exact: true })).toHaveLength(1);
+      expect(within(dock).getByRole("button", { name: label })).toBeInTheDocument();
+      expect(screen.queryAllByRole("listitem").filter((li) => li.textContent?.includes(label))).toHaveLength(0);
     }
   });
 

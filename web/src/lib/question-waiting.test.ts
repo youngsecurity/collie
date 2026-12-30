@@ -77,7 +77,7 @@ describe("waitingQuestionNote", () => {
     ["a wizard", wizard],
     ["a multi-select", multi],
   ])("binds one waiting question to %s", (_name, block) => {
-    expect(waitingQuestionNote(waiting, [raw, block, raw])).toEqual({ q1: { id: "q1", note: NOTE } });
+    expect(waitingQuestionNote(waiting, [raw, block, raw])).toEqual({ q1: { id: "q1", note: NOTE, below: true } });
   });
 
   it("keys the card by the part's own id, or by uuid and index when it has none", () => {
@@ -116,7 +116,7 @@ describe("waitingQuestionNote", () => {
       entry(1, [{ id: "q0", call: ask, result: { text: "ok" } }]),
       entry(2, [{ id: "r1", call: run }, { id: "q1", call: ask }]),
     ];
-    expect(waitingQuestionNote(mixed, [prompt("select")])).toEqual({ q1: { id: "q1", note: NOTE } });
+    expect(waitingQuestionNote(mixed, [prompt("select")])).toEqual({ q1: { id: "q1", note: NOTE, below: true } });
   });
 
   it("does not read a turn the agent rewound past", () => {
@@ -141,7 +141,7 @@ describe("waitingQuestionNote over a real opencode screen", () => {
   ] as const)("binds one waiting question to %s", (_name, fixture, kind) => {
     const blocks = blocksOf(fixture);
     expect(blocks.some((b) => b.kind === kind)).toBe(true);
-    expect(waitingQuestionNote(waiting, blocks)).toEqual({ q1: { id: "q1", note: NOTE } });
+    expect(waitingQuestionNote(waiting, blocks)).toEqual({ q1: { id: "q1", note: NOTE, below: true } });
   });
 
   it("binds nothing on a dialog the grammar leaves raw", () => {
