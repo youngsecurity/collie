@@ -213,24 +213,26 @@ describe("Composer — the record button is drawn only when there is a microphon
   });
 });
 
-// The primary button is the microphone while the box is empty and Send once there is anything to
-// send. It used to be a permanent second control inside the field; the v1 beta reported that as
-// width spent on a control only ever wanted on an empty box.
-describe("Composer — the microphone IS the primary button, until you type", () => {
-  it("is the only round button on an empty box, and the field keeps its full width", async () => {
+// This fork (issue 188; ADR 0057, fork addendum): the round button is always Send and the microphone stands beside
+// Attach, on an empty box too. Upstream gives the round button to the microphone while the box is
+// empty, and these cases pinned that.
+describe("Composer, the microphone beside Send, with or without a draft", () => {
+  it("shows both on an empty box, Send dim, and the field keeps its full width", async () => {
     let reads = 0;
     server.use(configHandler(CONFIG_WITH_STT, () => (reads += 1)));
     renderComposer();
     await waitFor(() => expect(reads).toBe(1));
 
     expect(await screen.findByRole("button", { name: /record a voice message/i })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: /^send$/i })).toBeNull();
+    const send = screen.getByRole("button", { name: /^send$/i });
+    expect(send).toHaveAttribute("data-slot", "composer-primary");
+    expect(send).toHaveAttribute("aria-disabled", "true");
     // Same field as a collie with no microphone at all: it pays nothing for the feature, and
     // since the buttons became the field's siblings it reserves no horizontal strip for anything.
     expect(screen.getByPlaceholderText(/type a reply/i).className).not.toMatch(/(?:^|\s)pr-/);
   });
 
-  it("becomes Send on the first character, and the microphone on the last one deleted", async () => {
+  it("lights Send on the first character and dims it on the last one deleted, the microphone in place", async () => {
     const user = userEvent.setup();
     server.use(configHandler(CONFIG_WITH_STT));
     renderComposer();
@@ -238,17 +240,12 @@ describe("Composer — the microphone IS the primary button, until you type", ()
     await screen.findByRole("button", { name: /record a voice message/i });
 
     await user.type(box, "x");
-    // The round slot is Send now; the one microphone left is the small one beside Attach (issue 573).
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /record a voice message/i })).toHaveAttribute(
-        "data-slot",
-        "composer-mic-draft",
-      ),
-    );
-    expect(screen.getByRole("button", { name: /send/i })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: /^send$/i })).not.toHaveAttribute("aria-disabled"));
+    expect(screen.getByRole("button", { name: /record a voice message/i })).toHaveAttribute("data-slot", "composer-mic-draft");
 
     await user.clear(box);
-    expect(await screen.findByRole("button", { name: /record a voice message/i })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: /^send$/i })).toHaveAttribute("aria-disabled", "true"));
+    expect(screen.getByRole("button", { name: /record a voice message/i })).toBeEnabled();
   });
 
   // ADR 0060: a chip is something to send, so a box holding only chips shows Send.
@@ -283,8 +280,9 @@ describe("Composer — the microphone IS the primary button, until you type", ()
     await screen.findByRole("button", { name: /record a voice message/i });
 
     await user.type(box, "   ");
-    // `send` refuses a blank value, so Send here could do nothing anyway.
+    // `send` refuses a blank value, so Send stays dim.
     expect(await screen.findByRole("button", { name: /record a voice message/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^send$/i })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("stays the microphone for the whole clip, so one button starts and stops it", async () => {

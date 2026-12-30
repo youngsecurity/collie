@@ -125,6 +125,32 @@ describe("parseAnsi — SGR colour & weight", () => {
     expect(coloured[0]!.style.backgroundColor).toBe("var(--ansi-1)");
   });
 
+  it("keeps OSC 8 parameters separate from a web target and ends the link at BEL or ST", () => {
+    const href = "https://example.com/a;b?q=1&lang=fr#part";
+    const input = `a${ESC}]8;id=42;${href}\x07b${ESC}]8;;${ESC}\\c`;
+    expect(parseAnsi(input).map((s) => [s.text, s.href])).toEqual([["a", undefined], ["b", href], ["c", undefined]]);
+  });
+
+  it("recognizes C1 OSC and ST, including mixed 7-bit and 8-bit forms", () => {
+    const href = "https://example.org";
+    for (const osc of ["\x9d", ESC + "]"]) {
+      for (const st of ["\x9c", ESC + "\\", "\x07"]) {
+        const input = `${osc}8;;${href}${st}link${osc}8;;${st} plain`;
+        expect(parseAnsi(input).map((s) => [s.text, s.href])).toEqual([["link", href], [" plain", undefined]]);
+      }
+    }
+  });
+
+  it("drops unsafe or malformed OSC 8 targets and clears any preceding link", () => {
+    for (const target of [
+      "javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "//example.org", "https://",
+      "https://a.\tb", "https://a.\u007fb", "https://a.\\b", "https://user:pass@example.org",
+    ]) {
+      const input = `${ESC}]8;;https://example.org\x07safe${ESC}]8;;${target}\x07plain`;
+      expect(parseAnsi(input).map((s) => [s.text, s.href])).toEqual([["safe", "https://example.org"], ["plain", undefined]]);
+    }
+  });
+
   it("skips OSC sequences (window title) without leaking them into the text", () => {
     const segs = parseAnsi(`${ESC}]0;the title${"\x07"}visible`);
     expect(visible(`${ESC}]0;the title${"\x07"}visible`)).toBe("visible");

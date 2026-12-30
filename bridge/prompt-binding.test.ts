@@ -24,6 +24,12 @@ import { detectCheckbox as detectMuseCheckbox } from "../web/src/lib/harness/mus
 import { DEFAULT_TAIL_LINES, MAX_TAIL_LINES, tailLinesFor } from "../web/src/lib/tail-lines.ts";
 
 describe("normalizePromptRegion", () => {
+  test("binds linked labels as visible text without ignoring a change to the label", () => {
+    const screen = "Open \x1b]8;;https://example.org\x07guide\x1b]8;;\x07?";
+    expect(verifyExpectedPrompt(screen, "Open guide?").ok).toBe(true);
+    expect(verifyExpectedPrompt(screen, "Open settings?").ok).toBe(false);
+  });
+
   test("strips SGR sequences and normalizes CRLF and CR line endings", () => {
     expect(normalizePromptRegion("\x1b[31mApprove?\x1b[0m\r\n\x1b[1m1. Yes\x1b[0m\r2. No")).toEqual([
       "Approve?",
@@ -213,6 +219,8 @@ const SAME_DIALOG: string[][] = [
     "claude-lab--ask-wizard-review-v2296--w40.txt",
   ],
   ["claude-lab--menu-config-panel-named-v2296--w40.txt", "claude-lab--menu-config-panel-v2296--w40.txt"],
+  // The survey over the context row (issue 705), once with its styling and once as herdr-core's plain text.
+  ["claude--v2317-survey-context-row--w160.txt", "claude--v2317-survey-context-row-plain--w160.txt"],
 ];
 
 describe("client/bridge binding contract", () => {
@@ -622,6 +630,17 @@ describe("bindColumns: the bridge compares only the bound columns", () => {
 });
 
 describe("cropRawColumns", () => {
+  test("counts only the visible columns of OSC labels with either encoding", () => {
+    for (const start of ["\x1b]", "\x9d"]) {
+      for (const end of ["\x1b\\", "\x9c", "\x07"]) {
+        const link = `${start}8;;https://example.org${end}OK${start}8;;${end}`;
+        const cropped = cropRawColumns("left " + link + " right", { start: 5, end: 7 });
+        expect(cropped).toBe(link);
+        expect(normalizePromptRegion(cropped)).toEqual(["OK"]);
+      }
+    }
+  });
+
   const E = "\u001b";
 
   test("cuts each row at display columns and keeps every escape, so the style check sees the kept cells", () => {

@@ -42,8 +42,7 @@ import type {
 
 const IDLE: AgentStatus = "idle";
 
-// SGR only — a colour on and a reset off. `pane.read format:"ansi"` carries exactly this much and no
-// cursor sequence, which is the whole reason Collie can render the grid without an emulator.
+// The default fixture paints just a colour and reset. Linked cells are tested separately.
 const GREEN = "\u001b[32m";
 const RESET = "\u001b[0m";
 

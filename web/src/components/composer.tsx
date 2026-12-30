@@ -2,7 +2,7 @@ import { forwardRef, useContext, useEffect, useImperativeHandle, useRef, useStat
 import { createPortal } from "react-dom";
 import type { ChangeEvent, ClipboardEvent, CSSProperties, MouseEvent, ReactNode } from "react";
 import { useRevalidator } from "react-router";
-import { Check, FileText, Image, Keyboard, ListEnd, ListTodo, Loader2, Mic, Monitor, Navigation, Paperclip, Pencil, Send, Settings2, Slash, Square, Terminal, TriangleAlert, X, Zap } from "lucide-react";
+import { ArrowUp, Check, FileText, Image, Keyboard, ListEnd, ListTodo, Loader2, Mic, Monitor, Navigation, Paperclip, Pencil, Plus, Send, Settings2, Slash, Square, Terminal, TriangleAlert, X, Zap } from "lucide-react";
 
 import { StatusDot } from "@/components/status-badge";
 import { applyDraftFontSize, fontStack, inputFocusZoomsPage, reportOfferOf, sentSuggestionsOf } from "@/hooks/use-display-prefs";
@@ -48,6 +48,7 @@ import { ActionRow } from "@/components/action-sheet-rows";
 import { AnchoredMenu } from "@/components/ui/anchored-menu";
 import { WalkyAimStrip, WalkyHeldStrip, WalkyNoteStrip } from "@/components/walky-composer-strip";
 import { WalkyIcon } from "@/components/walky-icon";
+import { useFlip } from "@/hooks/use-flip";
 import { useLongPress } from "@/hooks/use-long-press";
 import { useWalkyComposer, type WalkyAim } from "@/hooks/use-walky-composer";
 import * as api from "@/lib/api";
@@ -307,6 +308,16 @@ interface ComposerProps {
   hand?: Hand;
 
   /**
+   * How the reply box is laid out. `"field"` (default) is the shipped box: one row, the field with
+   * Attach and the primary action beside it, always. `"box"` is the chat-box shape with two states:
+   * at rest ONE slim row (the field's single line, Attach, the microphone when speech is set up, Send), and
+   * open (holding a draft, a chip or Type mode; focus alone does not open it) the field takes the full width on top and
+   * the buttons drop to a row of their own inside the box, so they never narrow the text. Layout
+   * only: the same buttons, the same send logic, the same placeholder, the same field element.
+   */
+  layout?: "field" | "box";
+
+  /**
    * Drawn directly above the actions belt, under any open dock: the pane's joystick handle band when
    * Settings → Pane navigation is Joystick (ADR 0121). The pane decides; absent, nothing is drawn.
    */
@@ -478,7 +489,7 @@ interface ClearedDraft {
 
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { paneId, instance, surface, starting = false, unreachableNote, scope, stopOffered = false, agent, canSteer, returnedDraft = false, isShell, cwd, gone, readOnly, composing, onAnswerDialog, dialogCard = false, text, terminalDraft, rawTerminalDraft, prefs, display, onSent, onOpenMessages, held: heldRows, chatEntries, pullHandle, draftNoticeSlot, changesPill, zoomPill, stale, hand = "right", aboveBelt, floatingHint, screen, todos, subagents, jobs },
+  { paneId, instance, surface, starting = false, unreachableNote, scope, stopOffered = false, agent, canSteer, returnedDraft = false, isShell, cwd, gone, readOnly, composing, onAnswerDialog, dialogCard = false, text, terminalDraft, rawTerminalDraft, prefs, display, onSent, onOpenMessages, held: heldRows, chatEntries, pullHandle, draftNoticeSlot, changesPill, zoomPill, stale, hand = "right", layout = "field", aboveBelt, floatingHint, screen, todos, subagents, jobs },
   ref,
 ) {
   const revalidator = useRevalidator();
@@ -1005,11 +1016,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   useBusyWhile(uploading);
   useBusyWhile(recorder.phase === "transcribing");
 
-  // Whether the round button at the end of the row is the microphone rather than Send. True only on
-  // an EMPTY box, which is the one state where Send can do nothing anyway; the first character typed
-  // hands the button straight back. `direct.active` keeps it, because there the same button is the
-  // "stop typing into the terminal" control and that must not be displaceable.
-  // A chip is something to send (ADR 0060), so a box holding only chips shows Send, not the mic.
+  // THIS FORK (issue 188; ADR 0057, fork addendum): the round button at the end of the row is always
+  // Send, and the microphone stands beside Attach in every state (`draftMicShown`). Upstream gives the
+  // round button to the microphone while the box is empty.
   // Message mode (M62): "Send as message" from the Send button's long press, and a Reply handed in by
   // the pane's Messages sheet. The draft goes when the bridge took the message, as a reply's does.
   const walky = useWalkyComposer({
@@ -1024,7 +1033,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   });
 
   const hasDraft = input.trim() !== "" || attachments.length > 0;
-  const micIsPrimary = micShown && !direct.active && !hasDraft;
   // The Send button's hold (M62). Offered only where a message could leave: not on a locked field, not
   // offline, not while Type mode owns the button as its Stop control, and not mid-send.
   const canMessage = hasDraft && !starting && !locked && !offline && !direct.active && !sending && !walky.sending;
@@ -1033,6 +1041,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const steerRow = canSteer === true && shownSurface.turn === "running" && walky.aim === null;
   // The Send button when it cannot act: it stays focusable and under the finger instead of `disabled`.
   const sendInert = locked || sending || ((starting || offline) && !direct.active);
+  // Send with nothing to send (this fork, issue 188): drawn dim and told as unavailable. `send` refuses
+  // a blank value, so the tap already did nothing. The check a send leaves behind stays at full ink.
+  const sendEmpty = !hasDraft && !direct.active && !justSent;
   const sendHold = useLongPress(canMessage ? () => setSendMenu(true) : undefined);
 
   // ── THE VOICE TAKEOVER (design 3.3) ───────────────────────────────────────────────────────────
@@ -1045,8 +1056,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const blockPad = composing ? "pb-2" : "pb-[calc(env(safe-area-inset-bottom)_+_0.5rem)]";
   const blockRef = useRef<HTMLDivElement>(null);
   const openedByKeyboard = useRef(false);
-  // Which mic opened the takeover, so focus returns to that button: the round primary one on an empty
-  // box, or the small one beside Attach while the box holds a draft.
+  // What the box held when the mic opened the takeover: `primary` an empty box, `draft` a draft. Focus
+  // returns to the mic, except after a clip dictated into an empty box that left a transcript: then it
+  // goes to Send, the next thing to press.
   const micOpener = useRef<"primary" | "draft">("primary");
   // When the takeover goes away, focus goes back to the round button at the end of the row (the mic,
   // or Send once a transcript landed), but only if focus was on the takeover or nowhere: a pane
@@ -1069,8 +1081,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     let frames = 0;
     const settle = () => {
       const block = blockRef.current;
+      const stillEmpty = inputValueRef.current.trim() === "" && attachmentsRef.current.length === 0;
       const target =
-        (micOpener.current === "draft"
+        (micOpener.current === "draft" || stillEmpty
           ? block?.querySelector<HTMLElement>('[data-slot="composer-mic-draft"]')
           : null) ?? block?.querySelector<HTMLElement>('[data-slot="composer-primary"]');
       if (!target) return;
@@ -1657,7 +1670,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       // Report a problem (ADR 0123): the answer joins this pane's streak. Plain rules over the outcome and
       // reason (lib/report/trouble.ts); nothing is sent and nothing is retried. This machine's panes only.
       if (reportOn && reply.outcome !== null) {
-        noteSend(reportKey, paneId, { requestId: res.requestId, outcome: reply.outcome, reason: reply.reason, cap: reply.cap !== null, at: Date.now() });
+        const settledAt = Date.now();
+        noteSend(reportKey, paneId, { requestId: res.requestId, outcome: reply.outcome, reason: reply.reason, cap: reply.cap !== null, at: settledAt }, settledAt, scope);
       }
       if (reading.clear) {
         setProtocolOffer(null);
@@ -1763,11 +1777,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const confirmingSend = sendConfirm.pending === "send";
   // A modal ask owns the agent's keyboard: the Send slot and the placeholder say so (spec 10).
   const askOwnsKeys = slot === "answer" && !direct.active;
-  // The mic beside Attach, for a box that holds a draft or a chip (issue 573): the round button is Send
-  // then, and a second clip is how a person adds to what is already written. Two mics never show at
-  // once. It stays away while the round slot holds a word ("Answer the dialog" / "Really send?"), where
-  // the row is already tight.
-  const draftMicShown = micShown && !direct.active && hasDraft && !askOwnsKeys && !confirmingSend;
+  // The mic beside Attach. Upstream draws it only for a box that holds a draft or a chip (issue 573);
+  // on this fork it is the only microphone, on an empty box too (issue 188; ADR 0057, fork addendum).
+  // It stays away while the round slot holds a word ("Answer the dialog" / "Really send?"), where the
+  // row is already tight; both words need a draft.
+  const draftMicShown = micShown && !direct.active && !(askOwnsKeys && hasDraft) && !confirmingSend;
   const micAriaLabel = !micAvailable
     ? (stt?.reason ?? translate("composer.mic.unavailable"))
     : recorder.phase === "recording"
@@ -2385,6 +2399,55 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     }
   }, [scope, paneId]);
 
+  // ── THE BOX LAYOUT (`layout="box"`): TWO SHAPES OF ONE ELEMENT TREE ─────────────────────────────
+  // The same children in the same DOM order as the field layout, so the textarea is never remounted
+  // and keeps its caret and its draft when the box opens and closes. Only the grid cells they stand in
+  // change. AT REST the box is one row: Attach, the field's single line, the primary action. OPEN it is
+  // three rows on the same grid: the chips (when there are any), the field across the full width, and
+  // a row of buttons that never shares a line with the text. The box grows upward because the
+  // composer is anchored to the bottom edge.
+  //
+  // OPEN is: something sits in it (a draft, a chip, Type mode, which shows the line in the field).
+  // FOCUS ALONE DOES NOT OPEN IT: a focused empty box is a caret in one line, and three lines of
+  // empty space under a blinking caret is room taken from the mirror for nothing (Altan, 2026-11-05).
+  // It opens on the first character and closes when the draft is empty again, caret still in it. The
+  // change between the two shapes is played by `useFlip` below. A recording or a transcribing clip does NOT open it: the voice takeover
+  // covers this block and relies on the block keeping exactly the height it had (the note at the
+  // block's `invisible` below, and components/voice-takeover.tsx), so the shape is held for as long as
+  // the takeover stands, even if `inert` takes the focus away from the field underneath.
+  const box = layout === "box";
+  const boxOpenNow = input !== "" || attachments.length > 0 || direct.active;
+  const boxWasOpen = useRef(boxOpenNow);
+  if (!takeoverOpen) boxWasOpen.current = boxOpenNow;
+  const boxOpen = box && boxWasOpen.current;
+  // The box's grid has a fourth column when it is open, or when the microphone stands in its one row.
+  const boxWide = boxOpen || draftMicShown;
+  const mirrored = hand === "left";
+  // Box layout only: a tap on the box's own padding, or on a gap between its controls, lands in the
+  // field. Plain listeners on the element rather than JSX handlers: the box is a layout surface, not a
+  // control, and the field is the control. The press is held back from the browser's focus move so a
+  // field that already has focus keeps it (a blur here would close an empty box for one frame).
+  const boxRef = useRef<HTMLDivElement>(null);
+  // The change of shape glides (hooks/use-flip.ts): the box's height, and each button from its old
+  // cell to its new one. Nothing is played in the field layout, which has one shape.
+  useFlip(boxRef, boxOpen, box);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!box || el === null) return;
+    const hold = (e: Event) => {
+      if (e.target === el) e.preventDefault();
+    };
+    const focusField = (e: Event) => {
+      if (e.target === el) inputRef.current?.focus();
+    };
+    el.addEventListener("pointerdown", hold);
+    el.addEventListener("click", focusField);
+    return () => {
+      el.removeEventListener("pointerdown", hold);
+      el.removeEventListener("click", focusField);
+    };
+  }, [box]);
+
   return (
     <>
       <div
@@ -2962,23 +3025,41 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         )}
         <div
           data-slot="composer-box"
+          data-layout={box ? "box" : undefined}
+          data-box={box ? (boxOpen ? "open" : "rest") : undefined}
+          ref={boxRef}
           className={cn(
-            "relative flex items-end gap-1 rounded-xl border border-input bg-background p-1 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
+            box
+              ? // A grid, because the same children change cells between the two shapes. `p-1.5` and
+                // `gap-x-1.5` are 6px of air between the circles and the border and between each
+                // other (the drawn circle stays 36px; its hit area reaches 4px, inside both). There
+                // is no row gap: the field's own padding takes the reach of the row under it. The
+                // frame is the theme's own: the rule colour, the card fill, the house corner, and
+                // the foreground colour for focus.
+                "relative grid items-center gap-x-1.5 rounded-xl border border-rule bg-card p-1.5 focus-within:border-foreground"
+              : "relative flex items-end gap-1 rounded-xl border border-input bg-background p-1 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
+            // Rest: [field][Attach][Send], and with a microphone [field][Attach][mic][Send] (this fork,
+            // issue 188). Open, bottom row: [grow space][Attach][mic][Send]. Mirrored for `hand="left"`:
+            // the buttons at the left, the field after them.
+            box && !boxWide && !mirrored && "grid-cols-[1fr_auto_auto]",
+            box && !boxWide && mirrored && "grid-cols-[auto_auto_1fr]",
+            box && boxWide && !mirrored && "grid-cols-[1fr_auto_auto_auto]",
+            box && boxWide && mirrored && "grid-cols-[auto_auto_auto_1fr]",
             // `hand="left"`: the whole row runs mirrored, so Send stands on the box's left edge, then
             // Attach, then the field. The DOM order is untouched, so the tab and reading order are
             // too. With chips, `flex-wrap` still stacks the chip strip ABOVE the row.
-            hand === "left" && "flex-row-reverse",
+            !box && hand === "left" && "flex-row-reverse",
             // Chips take a line of their own ABOVE the row (ADR 0060). `flex-wrap` plus a
             // full-basis strip does that without re-parenting the field, so the textarea is never
             // remounted (and never loses its caret) when the first chip arrives. With no chips the
             // class is absent and the box is exactly the one row it was.
-            attachments.length > 0 && "flex-wrap",
+            !box && attachments.length > 0 && "flex-wrap",
             // A composer nobody may write to says so as a surface, not just as a placeholder:
             // the fill recedes and both buttons in the box are disabled anyway.
             locked && "bg-muted/40",
             // Armed "Type into terminal". The tint was on the field while the field wore the
             // frame; it follows the frame.
-            direct.active && "border-primary focus-within:border-primary focus-within:ring-primary",
+            direct.active && (box ? "border-primary focus-within:border-primary" : "border-primary focus-within:border-primary focus-within:ring-primary"),
           )}
         >
           {attachments.length > 0 && (
@@ -2986,7 +3067,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             // the corner badge and the x, which stand 4px outside each chip.
             <ul
               aria-label={translate("composer.attach.listAria")}
-              className="flex w-full basis-full gap-2 overflow-x-auto px-1 pt-1 pb-0.5"
+              className={cn(
+                "flex w-full basis-full gap-2 overflow-x-auto px-1 pt-1 pb-0.5",
+                // Box layout: the strip is the first row of the open grid, across every column.
+                box && "col-span-full col-start-1 row-start-1",
+              )}
             >
               {attachments.map((attachment) => (
                 <AttachmentChip
@@ -3077,7 +3162,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               // field now, so nothing inside the field needs a strip kept clear for either of them —
               // the field's right side takes no padding of its own, and the box's `gap-1` to attach
               // is what keeps the text off it.
-              "min-w-0 flex-1 min-h-9 pl-2 py-1.5",
+              box
+                ? boxOpen
+                  ? // OPEN: the full width and the height of its own text, no minimum (one line to
+                    // start), growing to the base cap and then scrolling. `pb-1` takes the 4px the
+                    // buttons' hit area reaches up into this field.
+                    "col-span-full col-start-1 row-start-2 min-w-0 px-2 pt-1.5 pb-1"
+                  : // AT REST: the one slim line beside Attach and the primary action.
+                    cn("row-start-1 min-w-0 min-h-9 py-1.5", mirrored ? cn(boxWide ? "col-start-4" : "col-start-3", "pl-1 pr-2") : "col-start-1 pl-2 pr-1")
+                : "min-w-0 flex-1 min-h-9 pl-2 py-1.5",
               // The Steer hint is longer than the reply words, so it is drawn smaller. The FIELD'S HEIGHT
               // does not change with it: `text-base` gives the field a unitless line-height, so the
               // placeholder's line box can only shrink (12px x 1.33 against 14-16px x 1.5), and the empty
@@ -3085,7 +3178,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               (staleWords || steerWords) && "placeholder:text-xs",
               // Mirrored, the field's right side stands against the box's border, so it takes the
               // inset the left used to take from Attach.
-              hand === "left" && "pr-2",
+              !box && hand === "left" && "pr-2",
               // Dots only for the handoff from a password prompt. Type mode keeps the line in the
               // field until Enter (issue 534), so there the field would hold the secret in clear.
               // A Type mode the operator armed by hand shows clear text, as every release before
@@ -3116,6 +3209,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             className={cn(
               TOOLBAR_TAP_TARGET,
               "size-9 rounded-full text-muted-foreground",
+              // Box layout: a filled circle, so the icon stands on something (Altan, 2026-11-05).
+              box && "bg-secondary text-foreground",
+              box && (boxOpen ? "row-start-3" : "row-start-1"),
+              box && (mirrored ? (boxWide ? "col-start-3" : "col-start-2") : "col-start-2"),
               // The press echo, in the tone this app already uses for "your press landed" —
               // `variant="default"`, which is what a tapped quick reply and a busy dialog option
               // both flip to. It was `bg-accent` first, and that was a token chosen by name
@@ -3146,7 +3243,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             {uploading ? (
               <Loader2 className="size-4 animate-spin" />
             ) : (
-              <Paperclip className="size-4" />
+              box ? <Plus className="size-4" /> : <Paperclip className="size-4" />
             )}
           </Button>
           {draftMicShown && (
@@ -3158,13 +3255,21 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               type="button"
               variant="ghost"
               size="icon"
-              className={cn(TOOLBAR_TAP_TARGET, "size-9 rounded-full text-muted-foreground")}
+              className={cn(
+                TOOLBAR_TAP_TARGET,
+                "size-9 rounded-full text-muted-foreground",
+                box && "bg-secondary text-foreground",
+                // Box layout: the small mic stands beside Send, in the one row at rest and in the open
+                // shape's button row.
+                box && (mirrored ? "col-start-2" : "col-start-3"),
+                box && (boxOpen ? "row-start-3" : "row-start-1"),
+              )}
               disabled={micDisabled}
               aria-pressed={recorder.busy}
               aria-label={micAriaLabel}
               title={micAvailable ? undefined : stt?.reason}
               onPointerDown={(e) => e.preventDefault()}
-              onClick={(e) => onMicClick(e, "draft")}
+              onClick={(e) => onMicClick(e, hasDraft ? "draft" : "primary")}
             >
               {micIcon}
             </Button>
@@ -3187,8 +3292,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             open={picking}
             onClose={() => setPicking(false)}
             label={translate("composer.attach.title")}
-            // Attach stands near the box's LEFT edge under `hand="left"`; the panel follows it.
-            className={hand === "left" ? "right-auto left-0" : undefined}
+            // Attach stands near the box's LEFT edge under `hand="left"`; the panel follows it. In the
+            // box layout it stands beside the microphone, at the right, and the mirrored hand at the left.
+            className={mirrored ? "right-auto left-0" : undefined}
           >
             <ActionRow
               icon={<Image aria-hidden="true" className="size-4 shrink-0" />}
@@ -3240,12 +3346,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             // A modal ask owns the agent's keyboard, so the refusal is shown HERE, in the Send slot,
             // and never in the header: on a phone that line is scrolled off or under
             // the keyboard when Send is tapped (field case 2026-10-15, ADR 0009). The word replaces
-            // Send only once there is a draft to refuse; an empty box keeps its microphone. The tap is a way TO the card (scroll, focus its first
+            // Send only once there is a draft to refuse. The tap is a way TO the card (scroll, focus its first
             // button), never a send. Same shape as the two confirm words below but a muted variant,
             // because this is a state to read, not a deliberate override to arm.
             <Button
               variant="secondary"
-              className={cn(TOOLBAR_TAP_TARGET, "h-9 shrink-0 rounded-md px-3 text-sm font-semibold")}
+              className={cn(
+                TOOLBAR_TAP_TARGET,
+                "h-9 shrink-0 rounded-md px-3 text-sm font-semibold",
+                box && (mirrored ? "col-start-1" : boxWide ? "col-start-4" : "col-start-3"),
+                box && (boxOpen ? "row-start-3" : "row-start-1"),
+              )}
               onClick={() => onAnswerDialog?.()}
               aria-label={translate("composer.send.dialogFirst")}
             >
@@ -3254,39 +3365,18 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           ) : !direct.active && confirmingSend ? (
             <Button
               variant="destructive"
-              className={cn(TOOLBAR_TAP_TARGET, "h-9 shrink-0 rounded-md px-3 text-sm font-semibold")}
+              className={cn(
+                TOOLBAR_TAP_TARGET,
+                "h-9 shrink-0 rounded-md px-3 text-sm font-semibold",
+                box && (mirrored ? "col-start-1" : boxWide ? "col-start-4" : "col-start-3"),
+                box && (boxOpen ? "row-start-3" : "row-start-1"),
+              )}
               onClick={() => onSendClick(armedWhen.current)}
               disabled={starting || locked || offline || !hasDraft || sending}
               title={offline ? translate("composer.send.reconnect") : undefined}
               aria-label={offline ? translate("composer.send.reconnect") : translate("composer.send.reallySend")}
             >
               {translate("composer.send.reallySend")}
-            </Button>
-          ) : micIsPrimary ? (
-            // THE MICROPHONE IS THE PRIMARY ACTION WHILE THE BOX IS EMPTY, and becomes Send the
-            // moment there is anything to send. It used to be a second, permanent control tucked
-            // inside the field beside the attach button — deliberately, to avoid a split primary
-            // action. The v1 beta said that reads the workflow wrong: you either dictate a message
-            // or you type one. So the field paid 36px of its width, on every render, for a control
-            // that is mostly wanted on an empty box. An empty box has no Send either (`send` refuses
-            // a blank value), so this branch takes over a button that could do nothing anyway. It
-            // replaces no capability. A box that already holds a draft gets the small mic beside
-            // Attach instead (issue 573), because a second clip is how a person adds to it.
-            <Button
-              data-slot="composer-primary"
-              size="icon"
-              variant={recorder.busy ? "destructive" : "default"}
-              className={cn(TOOLBAR_TAP_TARGET, "size-9 shrink-0 rounded-full")}
-              disabled={micDisabled}
-              aria-pressed={recorder.busy}
-              // The bridge's own words when it cannot serve — the operator's next move is on the
-              // host, so the button says what is wrong rather than just refusing.
-              aria-label={micAriaLabel}
-              title={micAvailable ? undefined : stt?.reason}
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={(e) => onMicClick(e, "primary")}
-            >
-              {micIcon}
             </Button>
           ) : (
             <Button
@@ -3300,13 +3390,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               className={cn(
                 TOOLBAR_TAP_TARGET,
                 "size-9 shrink-0 select-none rounded-full [-webkit-touch-callout:none]",
-                sendInert && "opacity-50",
+                (sendInert || sendEmpty) && "opacity-50",
+                box && (mirrored ? "col-start-1" : boxWide ? "col-start-4" : "col-start-3"),
+                box && (boxOpen ? "row-start-3" : "row-start-1"),
               )}
               // INERT, NOT `disabled`. A disabled button has `pointer-events: none` (ui/button.tsx), so a tap on
               // a busy Send fell through to the box and blurred the field. `aria-disabled` keeps the button under
               // the finger, and the click is dropped here. `canMessage` (above) already holds the hold handlers
               // off in every inert state, so a long press cannot open the menu either.
-              aria-disabled={sendInert ? true : undefined}
+              aria-disabled={sendInert || sendEmpty ? true : undefined}
               onClick={
                 sendInert
                   ? undefined
@@ -3330,6 +3422,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 <Loader2 className="size-4 animate-spin" />
               ) : justSent ? (
                 <Check className="size-4" />
+              ) : box ? (
+                <ArrowUp className="size-4" />
               ) : (
                 <Send className="size-4" />
               )}
@@ -3348,6 +3442,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           elapsed={recorder.elapsedLabel}
           source={recorder.meter}
           hand={hand}
+          layout={layout}
           padClassName={blockPad}
           keyboardOpened={openedByKeyboard.current}
           sends={!starting && handsFree && !hasDraft && noEcho === null}

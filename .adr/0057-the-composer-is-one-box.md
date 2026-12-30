@@ -116,3 +116,35 @@ replaces decisions 1, 3 and 4 above where they differ; the rest stands.
 Everything else is unchanged: Ctrl/Cmd+Enter sends and a bare Enter is a newline, the locked look,
 the picker anchored to the box, the mic, Send and confirm swap, the draft preview, IME and
 paste-a-file.
+
+## Addendum, this fork, 2026-12-30: Send keeps the round button, and the microphone stands beside it (issue 188)
+
+Upstream gives the round button at the end of the row to the microphone while the box is empty, and to
+Send from the first character (the "mic, Send and confirm swap" above; upstream issue 573 then added a
+small microphone beside Attach for a box that holds a draft). The operator of this fork types and
+dictates in the same session and reported it as the voice feature taking over the Send button: with
+speech set up, an empty box showed no Send at all.
+
+**On this fork the round button is always Send.** With nothing to send it is drawn dim and told as
+unavailable (`aria-disabled`), and a tap does nothing, as before. **The microphone beside Attach is the
+only microphone**, on an empty box too. It still stays away while the round slot holds a word ("Answer
+the dialog", "Really send?"). Without a speech provider nothing changes except the dim Send.
+
+What follows from that:
+
+- **The box layout rests with four cells** when the microphone is drawn: the field, Attach, the
+  microphone, Send. Open, the buttons keep their columns and drop to the row under the field.
+- **The voice takeover keeps one empty slot after OK**, where Send stands underneath. OK still lands on
+  the microphone, so a second tap on the same spot finishes the clip. That now holds for a clip added
+  to a draft too, where upstream's OK stood one slot away from the small microphone.
+- **Focus after a clip** returns to the microphone, except when a clip dictated into an empty box left
+  a transcript: then it goes to Send, the next thing to press.
+- Hands-free, the caret insert, the long press on Send and every send rule are upstream's, unchanged.
+
+**The cost** is the one upstream removed: about 40px of the field's width on an empty box, on every
+render, when speech is set up.
+
+Trail: [issue 188](https://github.com/youngsecurity/collie/issues/188) · `web/src/components/composer.tsx`
+(`draftMicShown`, `sendEmpty`, `boxWide`) · `web/src/components/voice-takeover.tsx` ·
+`web/e2e/send-with-voice.spec.ts` · `web/e2e/voice-takeover.spec.ts` (upstream's, unchanged) ·
+[`docs/voice-and-push.md`](../docs/voice-and-push.md).

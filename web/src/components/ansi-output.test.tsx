@@ -904,6 +904,30 @@ describe("clickable links in the mirror", () => {
     return container.querySelector("pre")!;
   }
 
+  it("keeps an OSC 8 label tappable across style resets and rows without printing its URL", () => {
+    const href = "https://github.com/bitwarden/clients/issues/25860";
+    const st = ESC + "\\";
+    const text = `See ${ESC}]8;id=pi;${href}${st}${ESC}[4mGitHub${ESC}[0m issue\r\n25860${ESC}]8;;${st} now`;
+    const pre = mirror({ text, query: "issue" });
+    expect(pre.textContent).toBe("See GitHub issue\n25860 now");
+    const anchors = [...pre.querySelectorAll("a")];
+    expect(anchors.map((a) => a.textContent).join("")).toBe("GitHub issue25860");
+    for (const a of anchors) {
+      expect(a.getAttribute("href")).toBe(href);
+      expect(a.target).toBe("_blank");
+      expect(a.rel).toBe("noopener noreferrer");
+    }
+    expect(pre.querySelector("a [data-find-match]")?.textContent).toBe("issue");
+  });
+
+  it("does not let OSC 8 redirect a printed URL or swallow adjacent text", () => {
+    const text = `${ESC}]8;;https://example.org/other\x07https://example.com${ESC}]8;;\x07 next`;
+    const pre = mirror({ text });
+    expect(pre.querySelectorAll("a")).toHaveLength(1);
+    expect(pre.querySelector("a")?.getAttribute("href")).toBe("https://example.com");
+    expect(pre.querySelector("a")?.textContent).toBe("https://example.com");
+  });
+
   it("links a bare URL without changing the rendered text", () => {
     const pre = mirror({ text: "opened https://herdr.dev/docs ok\n" });
     const a = pre.querySelector("a")!;
@@ -1269,6 +1293,16 @@ describe("terminal mirror file paths", () => {
     expect(url!.getAttribute("target")).toBe("_blank");
     fireEvent.click(file!);
     expect(opened).toEqual(["/pane/w1%3Ap1/changes/files?path=docs%2Fguide.md&line=3"]);
+  });
+
+  it("prefers an explicit web destination over a file guess for the same label", () => {
+    const opened: string[] = [];
+    const { container } = mirror("\x1b]8;;https://example.org/code\x07src/a.ts\x1b]8;;\x07", opened);
+    const link = container.querySelector("a")!;
+    expect(link.getAttribute("href")).toBe("https://example.org/code");
+    expect(link.getAttribute("target")).toBe("_blank");
+    fireEvent.click(link);
+    expect(opened).toEqual([]);
   });
 
   it("finds paths per row and keeps the find offsets of the rows below", () => {

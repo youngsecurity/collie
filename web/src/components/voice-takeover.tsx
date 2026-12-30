@@ -27,9 +27,12 @@ import { cn } from "@/lib/utils";
 //
 // OK STANDS ON THE MIC'S OWN BOX. The takeover copies the composer's geometry: the same `px-3` column
 // with the same bottom padding (the caller passes the string, so the two cannot drift), the same
-// bordered `p-1` row, and the round `size-9` face with the same 44px reach. The row is pinned to the
+// bordered row (`p-1` for the field composer, `p-1.5` for the box one, see VOICE_ROW_FRAME), and the round `size-9` face with the same 44px reach. The row is pinned to the
 // bottom, as the real box is, so OK lands on the mic and a second tap on the same spot finishes. Under
 // `hand="left"` the row runs mirrored exactly as the composer's does, OK on the left.
+//
+// THIS FORK (issue 188; ADR 0057, fork addendum): the composer's microphone stands one slot before the row's end,
+// and Send keeps the end. So the row keeps one empty slot of the same size after OK, where Send is.
 //
 // ONE MOVING THING AT A TIME at the OK button. While the clip records, the ring around OK is the
 // silence countdown, closing over SILENCE_FINISH_MS (2 s) once speech has been heard. While it transcribes, the ring is
@@ -45,6 +48,17 @@ import { cn } from "@/lib/utils";
 /** Bars in the equalizer. Fixed, so the slots are reserved; they thin out on a narrow phone rather than overflow. */
 export const VOICE_BAR_COUNT = 36;
 
+/**
+ * The row's frame, one string per composer layout, so OK stands on the mic's own spot in both. The
+ * `field` composer is a bordered `p-1` row with a `gap-1`. The `box` composer is the theme's own frame:
+ * the rule colour, the card fill, and `p-1.5` of air with a `gap-x-1.5` (composer.tsx, the box grid),
+ * which puts the circle 2px further in from the border on both axes than `p-1` does.
+ */
+export const VOICE_ROW_FRAME = {
+  field: "gap-1 border-input bg-background p-1",
+  box: "gap-1.5 border-rule bg-card p-1.5",
+} as const;
+
 /** Where the clip is. `requesting` is the browser's permission prompt, still showing the takeover. */
 export type VoiceTakeoverPhase = "requesting" | "recording" | "transcribing" | "failed";
 
@@ -56,6 +70,8 @@ export interface VoiceTakeoverProps {
   source: LevelSource | null;
   /** Which thumb the composer is laid out for. */
   hand?: Hand;
+  /** The composer's layout, so the row copies its frame and OK lands on the mic. */
+  layout?: keyof typeof VOICE_ROW_FRAME;
   /** The composer block's bottom padding classes, so the row lands where the real box does. */
   padClassName: string;
   /** True when the transcript will be sent straight away (hands-free), so OK says so. */
@@ -81,6 +97,7 @@ export function VoiceTakeover({
   elapsed,
   source,
   hand = "right",
+  layout = "field",
   padClassName,
   sends = false,
   engine = "host",
@@ -178,7 +195,8 @@ export function VoiceTakeover({
       <div
         data-slot="voice-takeover-row"
         className={cn(
-          "flex items-center gap-1 rounded-xl border border-input bg-background p-1",
+          "flex items-center rounded-xl border",
+          VOICE_ROW_FRAME[layout],
           // The composer's own mirror: the DOM order stays bin, bars, OK; the row runs reversed.
           hand === "left" && "flex-row-reverse",
         )}
@@ -282,6 +300,8 @@ export function VoiceTakeover({
             </span>
           )}
         </div>
+        {/* Send's slot in the composer underneath (this fork, issue 188): empty, so OK stands on the mic. */}
+        <span aria-hidden data-slot="voice-takeover-send-slot" className="size-9 shrink-0" />
       </div>
     </div>
   );

@@ -21,6 +21,14 @@ const fixture = (name: string) => stripAnsi(readFileSync(join(FIXTURES, `${name}
 const BOTTOM = "─".repeat(32);
 
 describe("extractClaudeSessionName — named sessions", () => {
+  test("reads the visible session name without the hyperlink destination", () => {
+    const text = fixture("claude--working").replace(
+      "collie upgrades",
+      "\x1b]8;;https://example.org\x07collie upgrades\x1b]8;;\x07",
+    );
+    expect(extractClaudeSessionName(text)).toBe("collie upgrades");
+  });
+
   test("reads the name embedded in the rule above the ❯ prompt (fixture)", () => {
     // claude--working.txt was captured with a renamed session ("collie upgrades").
     expect(extractClaudeSessionName(fixture("claude--working"))).toBe("collie upgrades");

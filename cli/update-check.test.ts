@@ -393,6 +393,48 @@ describe("preflight — the doctor check", () => {
     expect(both.reason).toContain("member-reach");
     expect(both.reason).toContain("sends-codex");
   });
+
+  // This fork, issue 178: `agent-sessions` is about a pane. A pane the multiplexer labels as an agent
+  // while it runs something else (`hermes dashboard`) never reports a session, and it kept the phone's
+  // Update button off for as long as it was open.
+  const NO_SESSION = { check: "agent-sessions", status: "error", detail: "27 agent pane(s); 1 report NO session: w1B:p3 (hermes)", remedy: "…" } as const;
+
+  test("a pane with no session is amber and named by its check id, so the update is still offered", async () => {
+    const report = await preflight(harness({ findings: [NO_SESSION] }).deps);
+    const check = byId(report, "doctor");
+    expect(check.verdict).toBe("amber");
+    expect(report.verdict).toBe("amber");
+    expect(check.reason).toBe("this machine can still update; a pane reports no session: agent-sessions, which does not stop an update");
+    // By id, never the detail: the detail names a pane, and every reason is drawn on the phone verbatim.
+    expect(check.reason).not.toContain("w1B");
+  });
+
+  test("a pane with no session beside another local error leaves the red to the other one", async () => {
+    const red = byId(
+      await preflight(harness({ findings: [{ check: "web-dist", status: "error", detail: "missing", remedy: "collie build" }, NO_SESSION] }).deps),
+      "doctor",
+    );
+    expect(red.verdict).toBe("red");
+    expect(red.reason).toContain("1 problem: web-dist");
+    expect(red.reason).not.toContain("agent-sessions");
+  });
+
+  test("a pane with no session beside a crew error and a sends error: each is named, and the check is amber", async () => {
+    const all = byId(
+      await preflight(
+        harness({
+          findings: [
+            { check: "member-reach", status: "error", detail: "…", remedy: "…", scope: "crew" },
+            { check: "sends-codex", status: "error", detail: "…", remedy: "…" },
+            NO_SESSION,
+          ],
+        }).deps,
+      ),
+      "doctor",
+    );
+    expect(all.verdict).toBe("amber");
+    for (const id of ["member-reach", "sends-codex", "agent-sessions"]) expect(all.reason).toContain(id);
+  });
 });
 
 describe("preflight — the disk check", () => {

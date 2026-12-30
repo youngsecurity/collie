@@ -497,3 +497,29 @@ describe("across a crew link", () => {
     expect(branch).toBeLessThan(src.indexOf("const crewHandler = opts.crewRouter?.("));
   });
 });
+
+// This fork, issue 186 (pi 1.12.0 on Herdr, 2026-12-29). pi's folder row, the first row under its box,
+// read blank on the operator's pane. No box was found, so the turn read unknown: Stop was refused
+// `unreadable` and the phone kept its Stop button dim through a running turn. The profile now names
+// pi's usage row too (web/src/lib/surface/fold.pi-omp.test.ts has the screen's rows).
+describe("a Stop on pi with a blank folder row under its box (this fork, issue 186)", () => {
+  const RULE = `\u001b[38;2;151;118;229m${"─".repeat(100)}\u001b[0m`;
+  const dim = (text: string): string => `\u001b[38;2;126;136;142m${text}\u001b[0m`;
+  const UNDER = ["", dim("↑732k ↓80k R56M CH99.5% $31.606 (sub) 78.0%/272k (auto)          (provider) model • high"), "\u001b[38;2;157;165;169msubagents:\u001b[0m 3 done"];
+  const screen = (above: string[]): string => [...above, RULE, "\u001b[7m \u001b[0m", RULE, ...UNDER].join("\n");
+  const RUNNING = screen([" Reading the file.", "", " ⠹ Working...", ""]);
+  const IDLE = screen([" All work is stopped.", ""]);
+
+  test("a running turn is stopped: the key is pressed and the idle screen is read back", async () => {
+    const { pane, stop } = rig(RUNNING);
+    pane.onKeys = (_keys, p) => void (p.screen = IDLE);
+    expect(await receipt(await stop("%1", { requestId: ID }))).toEqual({ requestId: ID, outcome: "stopped", keys: ["Escape"] });
+    expect(pane.keysSeen).toEqual([["Escape"]]);
+  });
+
+  test("the idle pane is refused turn_idle, not unreadable", async () => {
+    const { pane, stop } = rig(IDLE);
+    expect(await receipt(await stop("%1", { requestId: ID }))).toEqual({ requestId: ID, outcome: "refused", reason: "turn_idle" });
+    expect(pane.keysSeen).toEqual([]);
+  });
+});

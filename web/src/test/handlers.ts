@@ -336,6 +336,21 @@ export const fixtureTranscript: TranscriptEntry[] = [
   },
 ];
 
+/** Number a transcript into the default pane's live Chat window, with nothing older behind it. */
+export function fixtureChatWindow(entries: TranscriptEntry[]): Extract<PaneChatResponse, { available: true }> {
+  return {
+    paneId: fixtureAgents[0]!.paneId,
+    available: true,
+    page: "live",
+    gen: FIXTURE_CHAT_GEN,
+    rev: 1,
+    head: FIXTURE_SEQ_BASE + entries.length - 1,
+    oldest: FIXTURE_SEQ_BASE,
+    hasOlder: false,
+    upserts: entries.map((entry, index) => Object.assign({}, entry, { seq: FIXTURE_SEQ_BASE + index })),
+  };
+}
+
 /** Ask histories used by the Chat browser cases alongside real terminal captures. */
 function ompAskChat(summary: string, questions: readonly ToolQuestion[]): PaneChatResponse {
   const part: TranscriptPart = {
@@ -1114,20 +1129,7 @@ export const handlers = [
   // The live session window (ADR 0073). The same two turns the transcript fixture has, numbered
   // into one generation, with nothing older behind them — so a Chat body drawn over this fixture
   // shows the same conversation the History page does, which is the point of one store under both.
-  http.get(/\/api\/pane\/[^/]+\/chat/, () =>
-    HttpResponse.json({
-      paneId: "w1:p1",
-      available: true,
-      page: "live",
-      gen: FIXTURE_CHAT_GEN,
-      rev: 1,
-      head: FIXTURE_SEQ_BASE + fixtureTranscript.length - 1,
-      oldest: FIXTURE_SEQ_BASE,
-      hasOlder: false,
-      // `Object.assign` onto a fresh object rather than a spread — `no-map-spread`.
-      upserts: fixtureTranscript.map((e, i) => Object.assign({}, e, { seq: FIXTURE_SEQ_BASE + i })),
-    }),
-  ),
+  http.get(/\/api\/pane\/[^/]+\/chat/, () => HttpResponse.json(fixtureChatWindow(fixtureTranscript))),
   // Every text from the composer: one Send Protocol request, answered `sent`. The reply route's old
   // shape (dialog notes, prompt fields) keeps the fake pane's input line honest, as before.
   ...sendHandler((request) => sendAnswer(request.id, "sent")),
@@ -1174,11 +1176,11 @@ export const handlers = [
     return HttpResponse.json({ snoozedUntil });
   }),
   http.get("/api/notifications/prefs", () =>
-    HttpResponse.json({ blocked: true, done: false, updates: true, cache: false, machines: true }),
+    HttpResponse.json({ blocked: true, done: false, individual: true, updates: true, cache: false, machines: true }),
   ),
-  http.post<never, Partial<{ blocked: boolean; done: boolean; updates: boolean; cache: boolean }>>("/api/notifications/prefs", async ({ request }) => {
+  http.post<never, Partial<{ blocked: boolean; done: boolean; individual: boolean; updates: boolean; cache: boolean }>>("/api/notifications/prefs", async ({ request }) => {
     const patch = await request.json();
-    return HttpResponse.json({ blocked: true, done: false, updates: true, cache: false, machines: true, ...patch });
+    return HttpResponse.json({ blocked: true, done: false, individual: true, updates: true, cache: false, machines: true, ...patch });
   }),
   // The prompt-cache watch list (ADR 0042). The default world watches NOTHING and has the global switch
   // off, which is a fresh install: a test that wants a watched pane overrides these three.
@@ -1202,6 +1204,18 @@ export const handlers = [
   ),
   http.post("/api/pair", () =>
     HttpResponse.json({ error: "no-pending" }, { status: 400 }),
+  ),
+  // The anonymous install count (M86 spec 02). The default world is a CI run: off, so no notice
+  // stands on the dashboard and no test meets a card it did not ask for.
+  http.get("/api/telemetry", () =>
+    HttpResponse.json({ on: false, decidedBy: "ci", setting: null, next: null }),
+  ),
+  // The trouble tally (M86 spec 05): the bridge answers 204 whether or not it counted. A trouble card
+  // in any test posts here once, so the default world takes it quietly.
+  http.post("/api/telemetry/trouble", () => new HttpResponse(null, { status: 204 })),
+  // The report sheet's setup block, read by the trouble signal too.
+  http.get("/api/report/context", () =>
+    HttpResponse.json({ collie: "1.27.0", line: "stable", os: "linux", arch: "x64", mux: "herdr", harness: "claude", screenable: false }),
   ),
   http.post("/api/update/check", () =>
     HttpResponse.json({

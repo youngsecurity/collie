@@ -292,3 +292,38 @@ Trail: `bridge/surface/protocol.ts` (`COMMAND_SETTLE_MS`, `commandSettles`, `set
 `commandSettle`) · `bridge/surface/protocol.test.ts` ("a list drawn after S1's first read") · fixtures
 `omp--v18-6-1-path-like-loop-list--w120.txt`, `omp--v18-12-6-path-like-no-list--w120.txt`,
 `omp--v18-12-6-slash-mo-fuzzy--w120.txt`, `omp--v18-6-1-path-popup--w120.txt`.
+
+## Addendum, this fork, 2026-12-30: pi's usage row is a row under its box too (issues 186 and 187)
+
+pi's footer is three rows: the folder, the usage (`↑732k ↓80k R56M CH99.5% $31.606 (sub) 78.0%/272k (auto)`)
+and one row of extension statuses. `idle.frame.under` named the folder row, and the usage row only when
+it starts with the context percentage. On the operator's pane (pi 1.12.0, Herdr, 2026-12-29) the folder
+row read blank for minutes at a time, twice after a question dialog closed, through idle and running
+turns alike. Why pi's screen had that row blank is not known. The first row under the box that was not
+blank was then the usage row. It did not match, and a painted footer may not start with a blank row, so
+no box was found and the turn read unknown.
+
+What that cost on one pane in 24 minutes, by the audit log: 41 sends refused `unconfirmed`, seven held
+until the operator cancelled them (six of them `not_free` on an idle pane), one `unknown/no_evidence`
+for a message that had landed, and no Stop request at all, while Escape was pressed from the Keys tray
+27 times. The Stop button is dim while the turn does not read running.
+
+**The profile now names the usage row.** `under` also takes a row that starts with a usage token (`↑`,
+`↓`, `R`, `W` or `$`, then a number) and carries the context usage (`78.0%/272k`, or `?/272k` before pi
+has measured it) later in the row. Both parts are required: a dialog's `↑↓ navigate` hint, `R2 bucket`
+and `$5 per month` do not match. The walk was already indifferent to blank rows before the matching
+row, so nothing in `frame.ts` changed.
+
+**What it does not change.** A rule pair that is not the box is still told apart by its interior and
+its cues, as before: the folder row never did that work, because pi draws its dialogs over the same
+footer. The whole pi corpus reads the same with its folder row blanked, except four question dialogs
+read with no styling, which lose their card and stay raw (`pi/ask.ts` `textStatus` wants the folder row
+first on a plain read). That is the safe side and is left alone.
+
+**Not Collie's part of issue 186.** The Escapes did reach pi: its session log holds 18 aborted turns at
+the times of the key presses. After each one a queued result from an extension (background terminals,
+subagents) started the next turn. A Stop from the phone meets the same queue and answers `pressed`,
+"Stop sent. The agent still looks busy".
+
+Trail: `web/src/lib/surface/profiles/pi.json` (`idle.frame.under`) · `web/src/lib/surface/fold.pi-omp.test.ts`
+("pi's usage row under a blank row") · `bridge/surface/stop.test.ts` ("a Stop on pi with a blank folder row").

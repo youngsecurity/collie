@@ -12,6 +12,7 @@ import {
 // The one input-frame module (M56 spec 03) and the Claude profile it reads its anchors from. Both are
 // pure and sit under web/src/lib/surface; the bridge imports them by relative path, as
 // prompt-binding.ts does for web/src/lib/styled-region.ts.
+import { stripOsc } from "../web/src/lib/osc.ts";
 import { findInputFrame, plainRows } from "../web/src/lib/surface/frame.ts";
 import { requireProfile } from "../web/src/lib/surface/profile.ts";
 
@@ -189,7 +190,7 @@ function ruleLabel(lines: readonly string[], row: number): "name" | "badge" | "u
  */
 export function extractClaudeSessionName(text: string): string | null | undefined {
   if (!text) return undefined;
-  const lines = text.split(/\r?\n/);
+  const lines = stripOsc(text).split(/\r?\n/);
   const frame = findInputFrame(plainRows(lines.map(plainText)), CLAUDE_IDLE);
   if (frame === null) return undefined;
   if (frame.label === null) return null;

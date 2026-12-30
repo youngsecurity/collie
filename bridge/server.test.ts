@@ -60,6 +60,7 @@ import {
   durableConversationItems,
   reopenConversation,
   hasSplitUrl,
+  stripSgr,
   paneReadResponse,
   paneChat,
   paneHistory,
@@ -95,7 +96,9 @@ import {
   withPairingPolicy,
   arrivedOverHttps,
   chatBodyForMux,
+  telemetryTroubleRoute,
 } from "./server.ts";
+import { createTelemetry, readTelemetryRecord, telemetryPath, type TroubleSignal } from "./telemetry.ts";
 import {
   createPairLimiter,
   pairSourceKey,
@@ -103,7 +106,7 @@ import {
   PAIR_WINDOW_MS,
 } from "./pair-limit.ts";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, truncate, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, truncate, utimes, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -162,6 +165,7 @@ import { grokJournal } from "./journal/grok.ts";
 import { museJournal } from "./journal/muse.ts";
 import { TranscriptStore } from "./journal/store.ts";
 import { LiveWindows } from "./journal/live.ts";
+import { piJournal, piSessionFolderNames } from "./journal/pi.ts";
 import type { JournalAdapter } from "./journal/types.ts";
 import {
   MUX_LOGO_PATH,
@@ -2656,6 +2660,8 @@ describe("parseNotifyPrefsPatch", () => {
     // `{ cache: true }` became an empty patch and the bridge answered with the old value.
     expect(parseNotifyPrefsPatch({ cache: true })).toEqual({ cache: true });
     expect(parseNotifyPrefsPatch({ machines: false })).toEqual({ machines: false });
+    expect(parseNotifyPrefsPatch({ individual: true })).toEqual({ individual: true });
+    expect(parseNotifyPrefsPatch({ individual: "yes" })).toBeNull();
     expect(parseNotifyPrefsPatch({ blocked: false, done: true, updates: false, cache: false })).toEqual({
       blocked: false,
       done: true,
@@ -4490,6 +4496,135 @@ describe("the update write gate — POST api/update rides the pane path's own ga
     expect(handler).not.toContain("updateAction");
   });
 
+  test("api/telemetry: a read-gated GET, a write-gated POST with a request id and a replay, and the route sends no ping (M86 spec 01)", () => {
+    const src = readFileSync(join(import.meta.dir, "server.ts"), "utf8");
+    const at = src.indexOf('if (pathname === "/api/telemetry" && (req.method === "GET" || req.method === "POST"))');
+    expect(at).toBeGreaterThan(0);
+    const handler = src.slice(at, src.indexOf("\n      }\n", at));
+    // Both methods answer 503 without the seam, like the release line.
+    expect(handler).toContain('text("telemetry unavailable", 503)');
+    expect(handler).toContain('guard(req, cfg, "read", pairingGate, peerAddress)');
+    expect(handler).toContain('const denied = browserGate("write");');
+    expect(handler).toContain("parseTelemetryRequest(body)");
+    // A body with no setting is 400; a body with a setting and no request id is 400 too.
+    expect(handler).toContain("parsed.setting === null");
+    expect(handler).toContain("parsed.requestId === null");
+    expect(handler).toContain("jsonError(");
+    expect(handler).toContain("400,");
+    // Both refusals carry an api error code the phone translates, never a bare `{ error }` (M86 spec 02).
+    expect(handler).toContain('apiError("telemetry.setting_invalid")');
+    expect(handler).toContain('apiError("telemetry.request_id_required")');
+    expect(handler).not.toContain("jsonError({ error:");
+    // The replay answers the same body again and records nothing.
+    expect(handler).toContain("ping.choose({ setting: parsed.setting, requestId: parsed.requestId })");
+    expect(handler).toContain("if (!result.replay) {");
+    expect(handler).toContain("receipt.replay = true;");
+    // Only the timer sends: the route never reaches the network.
+    expect(handler).not.toContain("fetch(");
+    expect(handler).not.toContain("tick(");
+  });
+
+  test("api/telemetry/trouble: write-gated, no request id, no audit line, the body parsed by telemetryTroubleRoute (M86 spec 05)", () => {
+    const src = readFileSync(join(import.meta.dir, "server.ts"), "utf8");
+    const at = src.indexOf('if (pathname === "/api/telemetry/trouble" && req.method === "POST")');
+    expect(at).toBeGreaterThan(0);
+    const handler = src.slice(at, src.indexOf("\n      }\n", at));
+    expect(handler).toContain('const denied = browserGate("write");');
+    expect(handler).toContain("return telemetryTroubleRoute(opts.telemetry, body);");
+    // A count, not a command: no request id, nothing in the audit log, and never a ping from here.
+    expect(handler).not.toContain("requestId");
+    expect(handler).not.toContain("audit.record");
+    expect(handler).not.toContain("fetch(");
+    expect(handler).not.toContain("tick(");
+  });
+
+  describe("telemetryTroubleRoute (M86 spec 05)", () => {
+    const SIGNAL: TroubleSignal = { kind: "send", harness: "claude", version: "2.1.316", mux: "herdr" };
+    // Opted in, as a fork install must be: with no vote the ping is off here (.adr/0176).
+    const telemetryIn = (stateDir: string, env: Record<string, string> = { COLLIE_TELEMETRY: "1" }) =>
+      createTelemetry({
+        stateDir,
+        env,
+        origin: "env",
+        version: "1.27.0+fd5a796587",
+        installKind: "binary",
+        line: () => "stable",
+        crewMode: () => "solo",
+        now: () => Date.UTC(2026, 10, 6, 12),
+        fetch: async () => new Response("ok"),
+        os: "linux",
+        arch: "x64",
+        newId: () => "1".repeat(32),
+      });
+
+    test("a good body is a 204 and counts one", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "collie-trouble-route-"));
+      try {
+        const ping = telemetryIn(dir);
+        expect(telemetryTroubleRoute(ping, { ...SIGNAL }).status).toBe(204);
+        expect(telemetryTroubleRoute(ping, { ...SIGNAL }).status).toBe(204);
+        expect(readTelemetryRecord(dir).trouble).toEqual([{ ...SIGNAL, count: 2 }]);
+        expect(ping.view().next?.trouble).toEqual([{ ...SIGNAL, count: 2 }]);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("a bad body is a 400 telemetry.trouble_invalid and stores nothing", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "collie-trouble-route-"));
+      try {
+        const ping = telemetryIn(dir);
+        for (const body of [undefined, "send", { ...SIGNAL, paneId: "w1:p1" }, { ...SIGNAL, kind: "crash" }, { ...SIGNAL, mux: "bad mux" }]) {
+          const res = telemetryTroubleRoute(ping, body);
+          expect(res.status).toBe(400);
+          expect(await res.text()).toBe("telemetry.trouble_invalid");
+        }
+        expect(readTelemetryRecord(dir).trouble).toEqual([]);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("a dialog signal with a screen hash is a 204 and counts on its own row; a send with one is a 400 (1.27.4)", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "collie-trouble-route-"));
+      try {
+        const ping = telemetryIn(dir);
+        const dialog = { kind: "dialog", harness: "codex", version: "0.167.0", mux: "herdr" } as const;
+        expect(telemetryTroubleRoute(ping, { ...dialog, screen: "634c6530" }).status).toBe(204);
+        expect(telemetryTroubleRoute(ping, { ...dialog }).status).toBe(204);
+        for (const body of [{ ...SIGNAL, screen: "634c6530" }, { ...dialog, screen: "ENTER" }, { ...dialog, screen: "634c6530", row: "enter select" }]) {
+          const res = telemetryTroubleRoute(ping, body);
+          expect(res.status).toBe(400);
+          expect(await res.text()).toBe("telemetry.trouble_invalid");
+        }
+        expect(readTelemetryRecord(dir).trouble).toEqual([
+          { ...dialog, screen: "634c6530", count: 1 },
+          { ...dialog, count: 1 },
+        ]);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("telemetry off: a 204, and the signal writes nothing", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "collie-trouble-route-"));
+      try {
+        const ping = telemetryIn(dir, { DO_NOT_TRACK: "1" });
+        ping.observe();
+        const before = readFileSync(telemetryPath(dir), "utf8");
+        expect(telemetryTroubleRoute(ping, { ...SIGNAL }).status).toBe(204);
+        expect(readFileSync(telemetryPath(dir), "utf8")).toBe(before);
+        expect(readTelemetryRecord(dir).trouble).toEqual([]);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("no telemetry seam is a 503", () => {
+      expect(telemetryTroubleRoute(undefined, { ...SIGNAL }).status).toBe(503);
+    });
+  });
+
   test("update check GET: an unknown latest triggers a bounded on-demand poll before answering", () => {
     const src = readFileSync(join(import.meta.dir, "server.ts"), "utf8");
     const checkAt = src.indexOf('if (pathname === "/api/update/check" && req.method === "GET")');
@@ -5978,6 +6113,11 @@ describe("update status peers — the legs of a crew-wide run", () => {
   });
 });
 
+test("plain screen text excludes OSC link destinations, even beside SGR", () => {
+  const text = "\u001b]8;id=pi;https://example.org/a;b\u0007\u001b[4mLabel\u001b[0m\u001b]8;;\u001b\\ next";
+  expect(stripSgr(text)).toBe("Label next");
+});
+
 describe("hasSplitUrl — is a URL cut by the pane's column edge?", () => {
   test("a URL running to the end of a row is a split", () => {
     expect(
@@ -6404,7 +6544,7 @@ describe("journalRefOf — which session the history and chat routes read", () =
     const other = pane({ paneId: "w1:p2", agent: "omp" });
     expect(await journalRefOf(a, mine, [mine, other])).toBeNull();
     expect(seen).toEqual([{ shared: true }]);
-    expect(noSessionDetail(a, mine, [mine, other])).toBe("shared-folder");
+    expect(await noSessionDetail(a, mine, [mine, other])).toBe("shared-folder");
     // A pi pane beside an omp pane is the same: either one's log could be the newest.
     expect(await journalRefOf(a, pane({ agent: "pi" }), [pane({ agent: "pi" }), other])).toBeNull();
     // Alone in the folder, the walk answers.
@@ -6512,6 +6652,43 @@ describe("journalRefOf — which session the history and chat routes read", () =
       await writeFile(join(base, "active_sessions.json"), JSON.stringify([row]));
       const real = grokJournal([join(base, "sessions")]);
       expect(await journalRefOf(real, pane({ agentSession: reported }), [])).toEqual(resumed);
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+  test("pi panes through cwd aliases refuse shared guessing but accept each contained named resume", async () => {
+    const base = await realpath(await mkdtemp(join(tmpdir(), "collie-pi-alias-wire-")));
+    try {
+      const cwd = join(base, "project");
+      const alias = join(base, "project-alias");
+      await mkdir(cwd, { recursive: true });
+      await symlink(cwd, alias);
+      const root = join(base, "sessions");
+      const folder = piSessionFolderNames(cwd, { home: homedir(), tmp: tmpdir() })[0]!;
+      const folderPath = join(root, folder);
+      await mkdir(folderPath, { recursive: true });
+      const older = "019f4665-7df0-7540-a64f-7068335f2201";
+      const newer = "019f4665-7df0-7540-a64f-7068335f2202";
+      const log = (id: string) => join(folderPath, `2026-10-30T10-00-00-000Z_${id}.jsonl`);
+      const header = (id: string) => JSON.stringify({ type: "session", version: 3, id, timestamp: "2026-10-30T10:00:00.000Z", cwd });
+      await writeFile(log(older), `${header(older)}\n`);
+      await writeFile(log(newer), `${header(newer)}\n`);
+
+      const aliasedPiJournal = piJournal(root);
+      const aliased = pane({ agent: "omp", cwd: alias });
+      const canonical = pane({ paneId: "w1:p2", agent: "pi", cwd });
+      const panes = [aliased, canonical];
+      expect(await journalRefOf(aliasedPiJournal, aliased, panes)).toBeNull();
+      expect(await journalRefOf(aliasedPiJournal, canonical, panes)).toBeNull();
+      expect(await noSessionDetail(aliasedPiJournal, aliased, panes)).toBe("shared-folder");
+      expect(await noSessionDetail(aliasedPiJournal, canonical, panes)).toBe("shared-folder");
+
+      const olderRef = await journalRefOf(aliasedPiJournal, aliased, panes, { processes: [{ argv: ["omp", "--resume", log(older)] }] });
+      const newerRef = await journalRefOf(aliasedPiJournal, canonical, panes, { processes: [{ argv: ["pi", "--session", log(newer)] }] });
+      expect(olderRef).toEqual({ kind: "id", value: older });
+      expect(newerRef).toEqual({ kind: "id", value: newer });
+      expect(await aliasedPiJournal.source.resolve(olderRef!)).toBe(log(older));
+      expect(await aliasedPiJournal.source.resolve(newerRef!)).toBe(log(newer));
     } finally {
       await rm(base, { recursive: true, force: true });
     }

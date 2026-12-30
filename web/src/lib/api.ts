@@ -17,6 +17,7 @@ import { abortSignalAfter, abortSignalAny } from "./env";
 import { asJsonObject, asJsonString, parseJsonObject, type JsonObject } from "./json";
 import { readHeldCancelAnswer, readSendReceipts, readSendReply, type SendReply } from "./send-protocol";
 import { readReportContext, type ReportContext } from "./report/context";
+import type { TroubleSignal } from "./report/signal";
 import { REQUEST_ID, type HeldCancelAnswer, type SendReceiptRow, type SendRequestBody } from "./surface/send";
 import type { AnswerBody } from "./surface/ask";
 import { boundedDraft, CLEAR_OUTCOMES, CLEAR_REASONS, type ClearBody, type ClearReceipt } from "./surface/clear";
@@ -27,6 +28,7 @@ import { pairingRefused } from "./wipe";
 import { mintRequestId } from "./worktree-name";
 import { fileVersionOf } from "./file-image-cache";
 import { isLead, normalizeScope, paneScopeKey, type Scope } from "./scope";
+import { closePaneNotifications } from "./pane-notifications";
 import { textRouteFor } from "./send-path";
 import { stampSend } from "./poll-intent";
 import { observeServerBuild, SERVER_BUILD_HEADER } from "./server-build";
@@ -86,6 +88,9 @@ import type {
   GoBackStartResponse,
   ReleaseLine,
   ReleaseLineReceipt,
+  TelemetryReceipt,
+  TelemetrySetting,
+  TelemetryView,
   UploadResponse,
   WorktreeBaseChoice,
   WorktreeCreateResponse,
@@ -692,7 +697,12 @@ export async function fetchPane(
     // paired device's polls are what keep its "last seen" honest. Same injection point as `doReq`.
     ...authHeader(),
   });
-  if (seen) headers.set("x-collie-seen", "1");
+  // A seen read is also the bridge's cue that this device closed its own notification for the pane
+  // (lib/pane-notifications.ts, bridge/push.ts rule 2), so the close goes first and is not waited on.
+  if (seen) {
+    headers.set("x-collie-seen", "1");
+    void closePaneNotifications(paneId, scope);
+  }
   if (cached) headers.set("if-none-match", cached.etag);
 
   let res: Response;
@@ -2485,6 +2495,35 @@ export function setReleaseLine(a: { line: ReleaseLine; requestId: string }): Pro
     method: "POST",
     body: JSON.stringify({ line: a.line, requestId: a.requestId }),
   });
+}
+
+/**
+ * The anonymous install count's state (M86 spec 02): on or off, which switch decided, and the exact
+ * message the next ping would send. A read-gated GET that sends nothing.
+ */
+export function fetchTelemetry(signal?: AbortSignal): Promise<TelemetryView> {
+  return req<TelemetryView>("/api/telemetry", { signal });
+}
+
+/**
+ * Set this machine's install-count switch from the phone (M86 spec 02). The answer is the state the
+ * machine now holds, which the card shows as it is. One request id per tap, reused on a retry of the
+ * same tap, so a repeated request answers with the same receipt.
+ */
+export function setTelemetry(a: { setting: TelemetrySetting; requestId: string }): Promise<TelemetryReceipt> {
+  return req<TelemetryReceipt>("/api/telemetry", {
+    method: "POST",
+    body: JSON.stringify({ setting: a.setting, requestId: a.requestId }),
+  });
+}
+
+/**
+ * One trouble signal (M86 spec 05): a trouble card showed, and the bridge counts it for its next ping.
+ * Fire and forget, through the transport below the busy signal: a count is no tap of the person's, so
+ * the progress bar never shows it. The bridge answers 204 whether or not it counted.
+ */
+export async function postTroubleSignal(signal: TroubleSignal): Promise<void> {
+  await doReq<undefined>("/api/telemetry/trouble", { method: "POST", body: JSON.stringify(signal) });
 }
 
 /**
