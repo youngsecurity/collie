@@ -535,6 +535,105 @@ describe("the reporter's idle captures under pi-powerline-footer (issue 544)", (
   });
 });
 
+// This fork, issue 187 (pi 1.12.0 on Herdr, 2026-12-29). pi's footer is its folder row, then its usage
+// row (`↑732k ↓80k R56M CH99.5% $31.606 (sub) 78.0%/272k (auto)`), then one row of extension statuses.
+// On the operator's pane the folder row read blank for minutes at a time, after a question dialog
+// closed. The first row under the box that was not blank was then the usage row, which `idle.frame.under`
+// did not name, and a painted footer may not start with a blank row. So no box was found: the turn read
+// unknown, every send was refused `unconfirmed` or held `not_free` on an idle pane, and Stop stayed dim.
+// The rows are rebuilt from that screen at 100 columns, with the texts replaced.
+describe("pi's usage row under a blank row (this fork, issue 187)", () => {
+  const pi = idleFor("pi")!;
+  const RULE = `\u001b[38;2;151;118;229m${"─".repeat(100)}\u001b[0m`;
+  const dim = (text: string) => `\u001b[38;2;126;136;142m${text}\u001b[0m`;
+  const FOLDER = dim("~/project (main)");
+  const usage = (left: string) => `${dim(`${left} `)}\u001b[38;2;205;154;34m78.0%/272k (auto)\u001b[0m${dim("          (provider) model • high")}`;
+  const USAGE = usage("↑732k ↓80k R56M CH99.5% $31.606 (sub)");
+  const STATUS = `\u001b[38;2;157;165;169msubagents:\u001b[0m \u001b[38;2;104;183;141m■ 3 done\u001b[0m`;
+  const EMPTY = "\u001b[7m \u001b[0m";
+  const read = (box: string, under: string[], above = [" All work is stopped.", ""]) => readScreen(rowsOf([...above, RULE, box, RULE, ...under].join("\n")), "pi", pi);
+
+  it("reads the empty box free with the folder row in place, as before", () => {
+    expect(read(EMPTY, [FOLDER, USAGE, STATUS]).surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty" });
+  });
+
+  it("reads the empty box free when the folder row is blank", () => {
+    const found = read(EMPTY, ["", USAGE, STATUS]);
+    expect(found.surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty" });
+    expect(isFree(found.surface)).toBe(true);
+  });
+
+  it("reads a draft and a running turn over the blank folder row", () => {
+    const draft = read("hello there", ["", USAGE, STATUS]);
+    expect(draft.surface).toMatchObject({ turn: "idle", modal: "none", composer: "draft" });
+    expect(draft.frame!.interior.text).toBe("hello there");
+    expect(read(EMPTY, ["", USAGE, STATUS], [" ⠹ Working...", ""]).surface).toMatchObject({ turn: "running", modal: "none" });
+  });
+
+  // pi leaves out a part that is zero, so the row may start with any of them (footer.js, pi 1.12.0).
+  it.each(["↓80k $0.012 (sub)", "R56M CH99.5% $0.400", "W12k $0.001", "$0.000 (sub)"])("takes a usage row that starts with %s", (left) => {
+    expect(isFree(read(EMPTY, ["", usage(left), STATUS]).surface)).toBe(true);
+  });
+
+  // Rows of pi's own dialogs and of other programs that start with the same characters.
+  it.each([
+    "↑↓ navigate • Enter to select • Esc to cancel",
+    "↑/↓ step  ←/→ user turns  f filter",
+    "Rewind to this message",
+    "R2 bucket list",
+    "Which fruit?",
+    "W3C draft",
+    "$HOME is not set",
+    "$5 per month",
+    "Estimated 2k",
+    // A usage token with no context usage after it is not pi's row.
+    "↑1.2k files changed",
+    "$0.012 spent today",
+  ])("does not take %s under a blank row for the usage row", (text) => {
+    const found = read(EMPTY, ["", dim(text), STATUS]);
+    expect(found.frame).toBeNull();
+    expect(isFree(found.surface)).toBe(false);
+  });
+
+  // Before the first reply pi prints `?` for the context it has not measured (footer.js).
+  it("takes a usage row whose context usage is not measured yet", () => {
+    expect(isFree(read(EMPTY, ["", dim("↑1.0k ↓45 ?/272k (auto)          (provider) model"), STATUS]).surface)).toBe(true);
+  });
+
+  // The whole pi corpus: a blank folder row moves no read toward a free box. Four question dialogs read
+  // with no styling (herdr-core) lose their card and stay raw, because pi's dialog reader wants the
+  // folder row first on a plain read (pi/ask.ts `textStatus`). That is the safe side, and not this fix.
+  it("reads every pi capture the same with its folder row blank", CORPUS_WALK, () => {
+    const PLAIN_DIALOGS = [
+      "pi--v130-core-question--w120.txt",
+      "pi--v130-core-question-moved--w120.txt",
+      "pi--v130-core-question-quote-rail--w120.txt",
+      "pi--v150-core-permission-gate-no-cost--w200.txt",
+    ];
+    const FOLDER_ROW = /^(?:~|\/)/u;
+    const USAGE_ROW = /^(?:[↑↓RW]\d|\$\d+\.\d{3}|\d[\d.]*%\/)/u;
+    const blank = rowsOf("")[0]!;
+    const words = (surface: { turn: string; modal: unknown; composer: string }) => ({ turn: surface.turn, modal: surface.modal, composer: surface.composer });
+    let walked = 0;
+    const moved: string[] = [];
+    for (const name of FIXTURES.filter((fixture) => labelOf(fixture).harness === "pi")) {
+      const rows = fixtureRows(name);
+      const texts = rows.map((row) => rowText(row).trimEnd());
+      const at = texts.findIndex((text, i) => FOLDER_ROW.test(text) && USAGE_ROW.test(texts[i + 1] ?? ""));
+      if (at < 0) continue;
+      walked += 1;
+      const before = readScreen(rows, "pi", pi);
+      const after = readScreen(rows.map((row, i) => (i === at ? blank : row)), "pi", pi);
+      if (JSON.stringify(words(after.surface)) === JSON.stringify(words(before.surface))) continue;
+      moved.push(name);
+      expect(askOf(before.surface.modal), name).not.toBeNull();
+      expect(after.surface, name).toMatchObject({ turn: before.surface.turn, modal: "unreadable", composer: before.surface.composer });
+    }
+    expect(walked).toBeGreaterThan(100);
+    expect(moved).toEqual(PLAIN_DIALOGS);
+  });
+});
+
 // omp 18.6.1 and 18.12.6 (omp-gang testers, 2026-10-25). The fuzzy list under the box is up to ten rows
 // tall and points at a command that is not the typed one. Until 1.24.1 the box past it was found only for a
 // list that pointed at the typed text, so these screens read `unreadable/torn` and the phone's `/help`,
