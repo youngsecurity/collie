@@ -48,6 +48,7 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 - **Labeled web links open from the terminal mirror.** Tap the label in Terminal or when Chat falls back to the screen. This requires a multiplexer that preserves OSC 8 links. Printed URLs still open their visible address.
 - **Web links labeled with a file path open the intended page.** Explicit web destinations take priority over guessed file paths. The mirror also recognizes single-character OSC and ST controls.
 - **Prompt taps and session names use the visible link label.** Hidden destinations no longer count as text or take up columns when Collie checks a prompt.
+- **Send and Stop work on a Pi pane whose folder line is blank.** Pi prints its folder under the input box. When that line was blank, Collie did not find the box: every send was refused with "Collie cannot read this screen" or stayed "Held. Something is open at the box" on an idle pane, and the Stop button stayed dim during a turn. Collie now also knows the box by Pi's usage line, the one that starts with the token counts. Closes #187. Part of #186: a Stop that Pi takes can still be followed by a new turn when an extension has results waiting.
 
 ## [1.26.4+ys.1] - 2026-12-27
 
