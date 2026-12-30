@@ -9,13 +9,14 @@ import type {
   PromptSubjectLine,
   StyledLine,
 } from "@/lib/blocks";
-import { MAX_ANSWER_LINES } from "@/lib/pi-answer";
+import { answerRows } from "@/lib/pi-answer";
 import { FEEDBACK_MAX_LENGTH } from "@/lib/prompt-action";
 import {
   AnswerFieldSurface,
   TypedFieldCard,
   EditorMovedNotice,
   answerFieldCopy,
+  answerMemoryOf,
   useAnswerEditor,
   type FeedbackCopy,
 } from "@/components/answer-field-surface";
@@ -62,6 +63,9 @@ export interface PromptSelectBlockProps {
   /** The parent drew this screen from the on-device cache (M46 spec 10). Locks the card like a lost
    *  bridge does, whatever the liveness stamp says. */
   stale?: boolean;
+  /** The pane's height in rows, when the bridge reports it. A pi answer's line limit is sized by it
+   *  (lib/pi-answer.ts `answerRows`); absent, the card names the five-line floor. */
+  paneRows?: number;
 }
 
 // Family-aware caption at the top of the card — orients the reader ("the terminal is asking you
@@ -207,11 +211,11 @@ function SubjectBody({ lines }: { lines: PromptSubjectLine[] }) {
 // editor (.adr/0175); Grok's `z` row and a permission amend note are read, never typed into.
 // Missing purpose is Claude's plan input.
 // A function (not a module-level object) for the same locale-freshness reason as familyCaption.
-function feedbackCopyFor(purpose: PromptFeedbackPurpose): FeedbackCopy {
+function feedbackCopyFor(purpose: PromptFeedbackPurpose, paneRows: number | undefined): FeedbackCopy {
   if (purpose === "answer") return answerFieldCopy(t("prompt.feedback.answer.help"));
   // Text already in pi's editor is shown, never replaced: no key that clears it was measured.
   if (purpose === "custom-answer") {
-    return { ...answerFieldCopy(t("prompt.feedback.customAnswer.help", { count: MAX_ANSWER_LINES })), change: null };
+    return { ...answerFieldCopy(t("prompt.feedback.customAnswer.help", { count: answerRows(paneRows) })), change: null };
   }
   if (purpose === "free-text") {
     // No phone composer: neither Claude recipe fits this row.
@@ -266,7 +270,7 @@ function feedbackCopyFor(purpose: PromptFeedbackPurpose): FeedbackCopy {
 //
 // Only the empty, unfocused state offers the composer, whose Send drives digit → focus → type →
 // Enter and lands as DENY-with-feedback (the agent re-plans) — which is what the button says.
-export function PromptSelectBlock({ prompt, lines, onAction, disabled, paneId, scope, stale }: PromptSelectBlockProps) {
+export function PromptSelectBlock({ prompt, lines, onAction, disabled, paneId, scope, stale, paneRows }: PromptSelectBlockProps) {
   useLocale();
   // M46 spec 11: read the dialog, never answer it from a screen the bridge has not just confirmed.
   // `useLive` is called unconditionally (hooks); an absent `paneId` simply never counts as offline.
@@ -276,21 +280,22 @@ export function PromptSelectBlock({ prompt, lines, onAction, disabled, paneId, s
   // One editor for whichever field this dialog carries: a dialog's field is either an answer or a plan
   // change, never both. The plan-change editor shows only over an empty field, so the editor's
   // seen-text check never holds a plan-change Send back; a question that changed under it does, once.
-  const editor = useAnswerEditor();
   const feedback = prompt.feedback;
-  const terminalFocused = feedback?.focused ?? false;
-  const locked = Boolean(disabled) || offline || sending !== null || terminalFocused;
   // pi's open answer editor leaves the card one button, the footer's way out, which is no character:
   // locking it would leave no way back from the phone (.adr/0175).
   const isCustom = feedback?.purpose === "custom-answer";
   // pi's three states of one question share its caption and core signature (.adr/0175); the dock
   // reuses this card for the next question, which may ask the same words with other choices.
   const asked = { question: prompt.question, step: isCustom ? `${prompt.caption ?? ""}\n${prompt.coreSignature}` : "" };
+  // The unsent text is kept for this question while the card is off screen (issue 184).
+  const editor = useAnswerEditor(answerMemoryOf(paneId, scope, "prompt-select", asked));
+  const terminalFocused = feedback?.focused ?? false;
+  const locked = Boolean(disabled) || offline || sending !== null || terminalFocused;
   const isAnswer = feedback?.purpose === "answer" || isCustom;
   // The answer recipe reaches a focused field itself, so the terminal's focus locks the options only.
   const answerLocked = Boolean(disabled) || offline || sending !== null;
   const optionsLocked = isCustom ? answerLocked : locked;
-  const feedbackCopy = feedback ? feedbackCopyFor(feedback.purpose ?? "plan-change") : null;
+  const feedbackCopy = feedback ? feedbackCopyFor(feedback.purpose ?? "plan-change", paneRows) : null;
 
   async function press(id: string, action: PromptBlockAction): Promise<boolean> {
     if (action.kind === "feedback" && isAnswer ? answerLocked : optionsLocked) return false;

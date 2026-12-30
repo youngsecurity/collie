@@ -690,6 +690,29 @@ describe("the custom-answer row of a stock question (.adr/0175)", () => {
     },
   );
 
+  // This fork, issue 189. An answer may hold as many rows as pi's editor shows before it scrolls, 22
+  // on a pane 76 rows high. The capture's one editor row is repeated to make a taller editor.
+  const tallEditor = (rows: number) => {
+    const text = raw("pi--v110-question-answer-editor-typed.txt").split("\n");
+    const at = text.findIndex((row) => row.startsWith(" teal"));
+    expect(at).toBeGreaterThan(0);
+    return linesOf([...text.slice(0, at), ...Array.from({ length: rows }, () => text[at]!), ...text.slice(at + 1)].join("\n"));
+  };
+
+  it.each([22, 60])("reads an editor that holds %i rows", (rows) => {
+    expect(prompt(tallEditor(rows)).feedback).toEqual({
+      key: "",
+      focused: true,
+      text: Array.from({ length: rows }, () => "teal").join("\n"),
+      purpose: "custom-answer",
+      pointer: "on",
+    });
+  });
+
+  it("does not read an editor taller than the bound as an answer editor", () => {
+    expect(detectPiQuestion(tallEditor(61))?.kind === "prompt-select" ? prompt(tallEditor(61)).feedback?.focused : undefined).not.toBe(true);
+  });
+
   it("names the page of a questionnaire whose editor is open", () => {
     expect(prompt(load("pi--v110-questionnaire-answer-editor.txt")).caption).toBe("Color");
   });

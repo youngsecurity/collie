@@ -17,8 +17,9 @@
 // `keys.navigation` and `keys.newline` (.adr/0113's addendum: a second harness's keys live in profile
 // data). A line wider than the editor wraps onto further rows, and the reader joins every row with a
 // newline, so a read-back is compared with `editorShows`: the typed lines, each wrapped only where
-// pi-tui's Editor could have wrapped it. The whole answer must fit MAX_ANSWER_LINES rows once wrapped,
-// so the editor never scrolls a row out of the read (harness/pi/ASK_NOTES.md).
+// pi-tui's Editor could have wrapped it. The whole answer must fit the rows the editor shows before it
+// scrolls (`answerRows`, sized by the pane's height), so no row scrolls out of the read
+// (harness/pi/ASK_NOTES.md).
 
 import { ANSWER_MAX_LENGTH } from "./answer-field";
 import { sendReply } from "./api";
@@ -77,12 +78,24 @@ const SPARE_ARROWS = 2;
  *  guess on the safe side; the read-back in step 3 is what the answering key stands on. */
 const EDITOR_MARGIN = 4;
 
-/** Lines an answer may hold, and rows once wrapped: pi's editor shows at least five rows before it
- *  scrolls (pi-tui's Editor keeps `max(5, 30% of the terminal)`), and a scrolled editor hides what
- *  the read must prove. */
-export const MAX_ANSWER_LINES = 5;
+/** The fewest rows pi's answer editor shows before it scrolls, whatever the pane's height. */
+export const MIN_ANSWER_ROWS = 5;
+/** The share of the terminal's rows pi-tui's Editor may show (`Math.floor(rows * 0.3)`, editor.js). */
+const EDITOR_SCREEN_SHARE = 0.3;
 
-type Target = DialogTarget<"prompt-select"> & { sleep?: Sleep };
+/**
+ * Lines an answer may hold, and rows once wrapped, on a pane `paneRows` high: what pi's editor shows
+ * before it scrolls. pi-tui's Editor keeps `max(5, 30% of the terminal's rows)`, and a scrolled editor
+ * hides what the read must prove. Measured on pi-tui 1.12.0's own Editor at 24, 40, 76 and 120 rows
+ * (this fork, issue 189): it showed 7, 12, 22 and 36 rows, and one more line put a scroll mark in its
+ * border. With the height unknown (an older bridge, a multiplexer that does not report it) the floor.
+ */
+export function answerRows(paneRows: number | undefined): number {
+  if (paneRows === undefined || !Number.isFinite(paneRows) || paneRows <= 0) return MIN_ANSWER_ROWS;
+  return Math.max(MIN_ANSWER_ROWS, Math.floor(paneRows * EDITOR_SCREEN_SHARE));
+}
+
+type Target = DialogTarget<"prompt-select"> & { sleep?: Sleep; paneRows?: number };
 
 const refuse = (why: string): ActionResult => ({ status: "changed", why });
 const fail = (error: string): ActionResult => ({ status: "error", error });
@@ -204,7 +217,7 @@ function poll(target: Target, accept: (m: PromptModel) => boolean): Promise<Poll
 }
 
 /**
- * Answer the pi question of `target.model` with `text`, up to MAX_ANSWER_LINES lines. `sent` means
+ * Answer the pi question of `target.model` with `text`, up to `answerRows(target.paneRows)` lines. `sent` means
  * the answering `Enter` went out. Refuses (`changed`, with the step in `why`) when the question moved under it; errors,
  * with what to do, when the text cannot be typed or an awaited state never came. After a refusal or
  * an error nothing more is sent, so the editor may be left open, holding what was typed.
@@ -214,12 +227,11 @@ export async function submitPiAnswer(target: Target, text: string): Promise<Acti
   if (seen?.purpose !== "custom-answer") return refuse("entry");
   const lines = answerLines(text);
   if (lines.join("").length === 0) return fail(t("promptAction.feedback.empty"));
-  if (lines.length > MAX_ANSWER_LINES) {
-    return fail(t("promptAction.customAnswer.tooManyLines", { count: MAX_ANSWER_LINES }));
-  }
+  const limit = answerRows(target.paneRows);
+  if (lines.length > limit) return fail(t("promptAction.customAnswer.tooManyLines", { count: limit }));
   const room = editorRoom(target.model);
   const rows = lines.reduce((sum, line) => sum + rowsOf(line, room), 0);
-  if (rows > MAX_ANSWER_LINES) return fail(t("promptAction.customAnswer.tooLong"));
+  if (rows > limit) return fail(t("promptAction.customAnswer.tooLong"));
   // pi's Editor turns `Enter` after a backslash into a line break (its stand-in for Shift+Enter), so
   // the answering key would leave the question open. Measured on pi-tui 1.6.1.
   if (lines[lines.length - 1]?.endsWith("\\")) return fail(t("promptAction.customAnswer.trailingBackslash"));

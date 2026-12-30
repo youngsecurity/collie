@@ -1319,6 +1319,18 @@ describe("StateEngine — pane capability fields", () => {
     await poll();
     expect(engine.current().agents[0]!.readableLines).toBeUndefined();
   });
+
+  // This fork, issue 189: the phone sizes a pi answer by the pane's height.
+  test("viewportRows is the pane's height alone, and absent when the server reports no scroll", async () => {
+    const { herdr, engine, poll } = makeEngine();
+    const p = pane("w1:p1", "w1", "idle", "pi");
+    p.scroll = { offset_from_bottom: 0, max_offset_from_bottom: 6895, viewport_rows: 76 };
+    herdr.panes = [p, pane("w1:p2", "w1", "idle", "pi")];
+    await poll();
+    const rows = new Map(engine.current().agents.map((agent) => [agent.paneId, agent.viewportRows]));
+    expect(rows.get("w1:p1")).toBe(76);
+    expect(rows.get("w1:p2")).toBeUndefined();
+  });
 });
 
 // A TITLE OUTLIVES THE PROGRAM THAT WROTE IT (MUX_CONTRACT.md § traps).

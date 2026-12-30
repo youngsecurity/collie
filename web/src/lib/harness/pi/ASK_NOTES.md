@@ -206,8 +206,9 @@ line through the reply path bound to the read before it (the EMPTY editor for th
 wait for the exact lines so far, and `keys.newline` (`ctrl+j`) between lines with a wait for the
 new empty row; then `Enter` bound to the read of the whole answer. The keys are `keys.navigation`
 and `keys.newline` in `pi.json`. An editor that already holds text is refused: no clearing key was
-measured. Refused before any key: more than five lines (pi-tui's Editor shows at least five rows
-before it scrolls), an answer that takes more than five rows once wrapped (counted at the dialog's
+measured. Refused before any key: more lines than pi-tui's Editor shows before it scrolls (30% of
+the terminal's rows, five at least: 22 on a pane 76 rows high; five when the bridge reports no
+height, .adr/0175 addendum of 2026-12-30), an answer that takes more rows than that once wrapped (counted at the dialog's
 width less four columns, one under pi-tui's, so the count is never short), and a last line ending
 in `\` (pi-tui's Editor reads `\` then Enter as a line break, so the answer would not submit).
 Until 2026-11-27 every line had to fit one row, which refused a 76-character sentence on a

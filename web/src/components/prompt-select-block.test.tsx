@@ -17,6 +17,7 @@ vi.mock("@/lib/api", () => ({
 import { fetchPane, sendKeys, sendReply } from "@/lib/api";
 import { parseAnsi } from "@/lib/ansi";
 import { splitLines, type PromptModel } from "@/lib/blocks";
+import { resetKeptAnswers } from "@/lib/answer-drafts";
 import { dialogDetector } from "@/lib/dialog-guard";
 import { buildBlocks } from "@/lib/harness";
 import { detectPromptSelect } from "@/lib/harness/claude/prompt-select";
@@ -987,6 +988,14 @@ describe("PromptSelectBlock, a stock pi question's custom answer", () => {
     expect(onAction).toHaveBeenCalledWith({ kind: "feedback", text: "Navy\nwith a white stripe" });
   });
 
+  // This fork, issue 189: pi's editor shows 30% of the pane's rows before it scrolls, five at least.
+  it("says how many lines fit on a pane 76 rows high", async () => {
+    const user = userEvent.setup();
+    render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} onAction={vi.fn()} paneRows={76} />);
+    await user.click(screen.getByRole("button", { name: OFFER }));
+    expect(screen.getByText(/Up to 22 lines/)).toBeInTheDocument();
+  });
+
   it("offers nothing on a free-text row whose keys were never measured (OmO)", () => {
     const model = piModel("pi--omo-v5130-single-described.txt");
     expect(model.feedback?.purpose).toBe("free-text");
@@ -1001,6 +1010,128 @@ describe("PromptSelectBlock, a stock pi question's custom answer", () => {
     await user.type(screen.getByRole("textbox", { name: "Answer text" }), "keep me");
     await user.click(screen.getByRole("button", { name: "Send answer" }));
     expect(screen.getByRole("textbox", { name: "Answer text" })).toHaveValue("keep me");
+  });
+
+  // This fork, issue 184. "Show entire history" opens another route, so the card unmounts. The answer
+  // being written went with it. It is now kept for the same pane and the same question, in memory.
+  describe("an unsent answer while the card is off screen (issue 184)", () => {
+    const TEXT = "first line\nsecond line";
+    const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Answer text" });
+    beforeEach(() => {
+      resetKeptAnswers();
+      resetLiveness();
+      markLive("w1:p1");
+      markLive("w2:p1");
+    });
+
+    /** Open the answer editor on pane w1:p1, write TEXT with the caret after "first", and take the card away. */
+    async function writeAndLeave(onAction = vi.fn()) {
+      const user = userEvent.setup();
+      const shown = render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={onAction} />);
+      await user.click(screen.getByRole("button", { name: OFFER }));
+      await user.type(field(), "first line{Enter}second line");
+      field().setSelectionRange(5, 5);
+      fireEvent.select(field());
+      shown.unmount();
+      return onAction;
+    }
+
+    it("comes back with its text, line break and caret on the same question, and sends nothing", async () => {
+      const onAction = await writeAndLeave();
+      render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={onAction} />);
+      expect(field()).toHaveValue(TEXT);
+      expect([field().selectionStart, field().selectionEnd]).toEqual([5, 5]);
+      expect(onAction).not.toHaveBeenCalled();
+      expect(mockSendKeys).not.toHaveBeenCalled();
+      expect(mockSendReply).not.toHaveBeenCalled();
+    });
+
+    // One keystroke changes the text and the caret in the same event; the caret's write must not put
+    // back the text of the render before it.
+    it("keeps the last character typed before the card left", async () => {
+      const user = userEvent.setup();
+      const shown = render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      await user.click(screen.getByRole("button", { name: OFFER }));
+      await user.type(field(), "abc");
+      shown.unmount();
+      render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(field()).toHaveValue("abc");
+      expect([field().selectionStart, field().selectionEnd]).toEqual([3, 3]);
+    });
+
+    it("survives a second visit away", async () => {
+      await writeAndLeave();
+      const again = render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      again.unmount();
+      render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(field()).toHaveValue(TEXT);
+    });
+
+    it("still sends as written after coming back", async () => {
+      await writeAndLeave();
+      const onAction = vi.fn(() => true);
+      const user = userEvent.setup();
+      render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={onAction} />);
+      await user.click(screen.getByRole("button", { name: "Send answer" }));
+      expect(onAction).toHaveBeenCalledWith({ kind: "feedback", text: TEXT });
+    });
+
+    it("is given to no other question, and is gone when the first one comes back", async () => {
+      await writeAndLeave();
+      const first = piModel("pi--v110-question-single.txt");
+      const other = render(<PromptSelectBlock prompt={{ ...first, question: "Which shape should the lab use?" }} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+      expect(screen.getByRole("button", { name: OFFER })).toBeEnabled();
+      other.unmount();
+      render(<PromptSelectBlock prompt={first} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+    });
+
+    it("is given to no question with the same words and other choices", async () => {
+      await writeAndLeave();
+      const first = piModel("pi--v110-question-single.txt");
+      render(<PromptSelectBlock prompt={{ ...first, coreSignature: `${first.coreSignature}x` }} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+    });
+
+    it("is given to no other pane", async () => {
+      await writeAndLeave();
+      render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w2:p1" onAction={vi.fn()} />);
+      expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+    });
+
+    it("is forgotten when the person cancels", async () => {
+      const user = userEvent.setup();
+      const shown = render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      await user.click(screen.getByRole("button", { name: OFFER }));
+      await user.type(field(), "never mind");
+      await user.click(screen.getAllByRole("button", { name: "Cancel" }).at(-1)!);
+      shown.unmount();
+      render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+    });
+
+    it("is forgotten once it was sent", async () => {
+      const user = userEvent.setup();
+      const shown = render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn(() => true)} />);
+      await user.click(screen.getByRole("button", { name: OFFER }));
+      await user.type(field(), "Navy");
+      await user.click(screen.getByRole("button", { name: "Send answer" }));
+      await waitFor(() => expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull());
+      shown.unmount();
+      render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+    });
+
+    it("is not kept for a card that names no pane", async () => {
+      const user = userEvent.setup();
+      const shown = render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} onAction={vi.fn()} />);
+      await user.click(screen.getByRole("button", { name: OFFER }));
+      await user.type(field(), "unkept");
+      shown.unmount();
+      render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} onAction={vi.fn()} />);
+      expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+    });
   });
 
   it("Cancel closes the editor and sends nothing", async () => {

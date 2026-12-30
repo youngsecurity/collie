@@ -4,7 +4,7 @@ import { AlertTriangle, Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { MultiSelectModel, StyledLine } from "@/lib/blocks";
 import type { MultiSelectIntent } from "@/lib/multi-select-action";
-import { AnswerFieldSurface, answerFieldCopy, stepOf, useAnswerEditor } from "@/components/answer-field-surface";
+import { AnswerFieldSurface, answerFieldCopy, answerMemoryOf, stepOf, useAnswerEditor } from "@/components/answer-field-surface";
 import { AnswerList } from "@/components/answer-list";
 import { KeyBadge, optionSurface, PromptPanel, QuestionHeading } from "@/components/option-button";
 import { WizardStepper } from "@/components/wizard-stepper";
@@ -66,7 +66,9 @@ export function MultiSelectBlock({ multi, lines, onAction, onAnswer, disabled, p
   const live = useLive(paneId ?? "", scope);
   const offline = stale === true || (paneId !== undefined && !live);
   const [sending, setSending] = useState<string | null>(null);
-  const editor = useAnswerEditor();
+  // The review page asks nothing and has no field: no answer is kept for it.
+  const asked = multi.phase === "review" ? { question: "", step: "" } : { question: multi.question, step: stepOf(multi.steps) };
+  const editor = useAnswerEditor(answerMemoryOf(paneId, scope, "multi-select", asked));
   const locked = Boolean(disabled) || sending !== null;
   const answerLocked = locked || offline;
 
@@ -104,7 +106,6 @@ export function MultiSelectBlock({ multi, lines, onAction, onAnswer, disabled, p
     );
   }
   const field = multi.field;
-  const asked = { question: multi.question, step: stepOf(multi.steps) };
   const answerField =
     field && onAnswer ? (
       <AnswerFieldSurface

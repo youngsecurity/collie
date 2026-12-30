@@ -18,7 +18,7 @@ import { splitLines, type PromptModel } from "./blocks";
 import { dialogDetector } from "./dialog-guard";
 import { POLL_ATTEMPTS } from "./harness/guard";
 import { t } from "./i18n";
-import { editorShows, MAX_ANSWER_LINES, rowsOf, samePiQuestion, submitPiAnswer } from "./pi-answer";
+import { answerRows, editorShows, MIN_ANSWER_ROWS, rowsOf, samePiQuestion, submitPiAnswer } from "./pi-answer";
 
 const mockFetchPane = vi.mocked(fetchPane);
 const mockSendKeys = vi.mocked(sendKeys);
@@ -98,7 +98,8 @@ function model(text: string): PromptModel {
 
 const pane = (text: string) => ({ paneId: "w1:p1", text, truncated: false, revision: 5 });
 
-function answer(tapped: string, text = "Navy") {
+/** `paneRows` is the pane's height as the bridge reports it; absent, the answer is held to the floor. */
+function answer(tapped: string, text = "Navy", paneRows?: number) {
   return submitPiAnswer(
     {
       paneId: "w1:p1",
@@ -108,6 +109,7 @@ function answer(tapped: string, text = "Navy") {
       kind: "prompt-select",
       model: model(tapped),
       sleep: async () => {},
+      paneRows,
     },
     text,
   );
@@ -286,13 +288,53 @@ describe("submitPiAnswer", () => {
   });
 
   it("refuses more lines than the editor shows unscrolled before any read or key", async () => {
-    const many = Array.from({ length: MAX_ANSWER_LINES + 1 }, (_, i) => `line ${i + 1}`).join("\n");
+    const many = Array.from({ length: MIN_ANSWER_ROWS + 1 }, (_, i) => `line ${i + 1}`).join("\n");
     expect(await answer(ask(), many)).toEqual({
       status: "error",
-      error: t("promptAction.customAnswer.tooManyLines", { count: MAX_ANSWER_LINES }),
+      error: t("promptAction.customAnswer.tooManyLines", { count: MIN_ANSWER_ROWS }),
     });
     expect(mockFetchPane).not.toHaveBeenCalled();
     expect(mockSendKeys).not.toHaveBeenCalled();
+    expect(mockSendReply).not.toHaveBeenCalled();
+  });
+
+  // This fork, issue 189. pi-tui's Editor shows `max(5, floor(rows * 0.3))` rows before it scrolls,
+  // measured on pi-tui 1.12.0's own Editor: 7 rows on a 24-row terminal, 12 on 40, 22 on 76, 36 on 120.
+  it("sizes the limit by the pane's height, with five as the floor", () => {
+    expect([24, 40, 76, 120].map(answerRows)).toEqual([7, 12, 22, 36]);
+    expect([undefined, 0, -3, Number.NaN, 10, 19].map(answerRows)).toEqual([5, 5, 5, 5, 5, 5]);
+    expect(answerRows(20)).toBe(6);
+  });
+
+  it("lets as many lines through as a tall pane's editor shows, and refuses one more with that count", async () => {
+    const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n");
+    expect(await answer(ask(), lines(23), 76)).toEqual({
+      status: "error",
+      error: t("promptAction.customAnswer.tooManyLines", { count: 22 }),
+    });
+    expect(mockFetchPane).not.toHaveBeenCalled();
+    screens(ask());
+    await answer(ask(), lines(22), 76);
+    expect(mockFetchPane).toHaveBeenCalled();
+  });
+
+  it("types and answers eight lines on a tall pane, each line proven before the next", async () => {
+    const all = Array.from({ length: 8 }, (_, i) => `point ${i + 1} of the answer`);
+    const typed = (editor: string) => ask({ pointer: 3, editor });
+    const steps = all.flatMap((_, i) => {
+      const sofar = all.slice(0, i + 1).join("\n");
+      return i === all.length - 1 ? [typed(sofar)] : [typed(sofar), typed(`${sofar}\n`)];
+    });
+    screens(EMPTY, ...steps);
+    expect(await answer(EMPTY, all.join("\n"), 76)).toEqual({ status: "sent" });
+    expect(mockSendReply.mock.calls.map((c) => c[1])).toEqual(all);
+    expect(keys()).toEqual([...Array.from({ length: 7 }, () => ["ctrl+j"]), ["Enter"]]);
+    expect(writes().at(-1)).toEqual({ keys: ["Enter"], bound: bound(typed(all.join("\n"))) });
+  });
+
+  it("refuses the same eight lines when the bridge reports no height", async () => {
+    const all = Array.from({ length: 8 }, (_, i) => `point ${i + 1}`).join("\n");
+    expect(await answer(EMPTY, all)).toEqual({ status: "error", error: t("promptAction.customAnswer.tooManyLines", { count: 5 }) });
     expect(mockSendReply).not.toHaveBeenCalled();
   });
 
@@ -346,10 +388,22 @@ describe("submitPiAnswer", () => {
   it("counts wrapped rows, wide characters double, against the five the editor shows", async () => {
     const tooLong = { status: "error", error: t("promptAction.customAnswer.tooLong") };
     const room = LAYOUT - 1;
-    expect(await answer(ask(), "a".repeat(room * MAX_ANSWER_LINES + 1))).toEqual(tooLong);
-    expect(await answer(ask(), "色".repeat((room / 2) * MAX_ANSWER_LINES + 1))).toEqual(tooLong);
+    expect(await answer(ask(), "a".repeat(room * MIN_ANSWER_ROWS + 1))).toEqual(tooLong);
+    expect(await answer(ask(), "色".repeat((room / 2) * MIN_ANSWER_ROWS + 1))).toEqual(tooLong);
     expect(await answer(ask(), ["a".repeat(room + 1), "a".repeat(room + 1), "a".repeat(room + 1)].join("\n"))).toEqual(tooLong);
     expect(mockFetchPane).not.toHaveBeenCalled();
+  });
+
+  it("counts wrapped rows against the 22 a 76-row pane's editor shows (this fork, issue 189)", async () => {
+    const tooLong = { status: "error", error: t("promptAction.customAnswer.tooLong") };
+    const room = LAYOUT - 1;
+    expect(await answer(ask(), "a".repeat(room * 22 + 1), 76)).toEqual(tooLong);
+    expect(mockFetchPane).not.toHaveBeenCalled();
+    // Six rows of text: refused at the floor, through to the guard on the tall pane.
+    expect(await answer(ask(), "a".repeat(room * MIN_ANSWER_ROWS + 1))).toEqual(tooLong);
+    screens(ask());
+    expect(await answer(ask(), "a".repeat(room * MIN_ANSWER_ROWS + 1), 76)).not.toEqual(tooLong);
+    expect(mockFetchPane).toHaveBeenCalled();
   });
 
   it("reads a 76-column sentence on a 73-column pane as the answer (issue 133's phone run)", () => {
