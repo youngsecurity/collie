@@ -287,6 +287,12 @@ export interface MuxPane extends MuxIdentity {
    */
   readonly readableLines?: number;
   /**
+   * The pane's height in rows, as the program in it sees its terminal. Absent when the multiplexer
+   * does not report it. The phone sizes a pi answer by it (web/src/lib/pi-answer.ts, this fork,
+   * issue 189).
+   */
+  readonly viewportRows?: number;
+  /**
    * The command name the multiplexer says is in this pane's foreground right now — tmux's
    * `pane_current_command`, zellij's `terminal_command`. Absent when the multiplexer reports none.
    *

@@ -94,6 +94,8 @@ export interface AgentView {
    * here, because the alt screen keeps no scrollback ring at all. Absent on older Herdr servers.
    */
   readableLines?: number;
+  /** The pane's height in rows. Absent when the multiplexer does not report it (this fork, issue 189). */
+  viewportRows?: number;
   /**
    * The pane's tab label, denormalised from `tab.list` exactly as `workspaceLabel` already is — so
    * every client surface (card, sidebar, palette, space view) gets it without joining `tabs[]`.

@@ -71,6 +71,8 @@ interface GuardArgs {
   scope?: Scope;
   /** The pane's agent — which adapter re-derives the fresh screen. No adapter = the guard refuses. */
   agent?: string;
+  /** The pane's height in rows, when the bridge reports it: a pi answer is sized by it (lib/pi-answer.ts). */
+  paneRows?: number;
   /** Test seam for the verification polls' pacing. */
   sleep?: Sleep;
 }

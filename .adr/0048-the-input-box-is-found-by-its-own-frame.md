@@ -304,7 +304,7 @@ blank was then the usage row. It did not match, and a painted footer may not sta
 no box was found and the turn read unknown.
 
 What that cost on one pane in 24 minutes, by the audit log: 41 sends refused `unconfirmed`, seven held
-until the operator cancelled them (six of them `not_free` on an idle pane), one `unknown/no_evidence`
+until the operator canceled them (six of them `not_free` on an idle pane), one `unknown/no_evidence`
 for a message that had landed, and no Stop request at all, while Escape was pressed from the Keys tray
 27 times. The Stop button is dim while the turn does not read running.
 

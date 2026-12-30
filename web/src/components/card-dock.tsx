@@ -95,6 +95,8 @@ export interface CardDockProps extends RawMirrorAppearance {
   onUnreadDialogShown?: (cancel: UnreadDialogModel) => void;
   /** Disable every card's controls (read-only device, gone pane). */
   promptDisabled?: boolean;
+  /** The pane's height in rows, when the bridge reports it: the prompt card sizes a pi answer by it. */
+  paneRows?: number;
   /** The pane the card answers for, and its scope. The prompt card enables only while the bridge has
    *  answered a read for it lately (lib/liveness.ts, M46 spec 11). */
   paneId?: string;
@@ -139,6 +141,7 @@ function liftedCard({
   onUnreadDialogReport,
   onUnreadDialogShown,
   promptDisabled,
+  paneRows,
   paneId,
   scope,
   stale,
@@ -154,6 +157,7 @@ function liftedCard({
         paneId={paneId}
         scope={scope}
         stale={stale}
+        paneRows={paneRows}
         onAction={(action) => onPromptAction?.(action, promptBlock.prompt) ?? false}
       />
     );

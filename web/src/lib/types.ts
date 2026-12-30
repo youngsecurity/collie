@@ -55,6 +55,11 @@ export interface AgentView {
    */
   readableLines?: number;
   /**
+   * The pane's height in rows. Absent on an older bridge or a multiplexer that does not report it.
+   * A pi answer is sized by it (lib/pi-answer.ts, this fork, issue 189).
+   */
+  viewportRows?: number;
+  /**
    * The pane's tab label, denormalised bridge-side alongside `workspaceLabel`. Absent when it says
    * nothing: Herdr names an unlabelled tab positionally ("1"), which would render as `project › 1`
    * (see `meaningfulTabLabel` in bridge/activity.ts, and `isUnnamedTab` in lib/pane-name.ts, which

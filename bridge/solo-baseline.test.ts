@@ -390,6 +390,10 @@ const PANE_WIRE_KEYS = {
   // time from the statusLine wrapper's file, and this harness builds its body with no reader, so no
   // golden byte moved.
   usage: true,
+  // Not a crew dimension: the pane's height in rows (this fork, issue 189), which sizes a pi answer on
+  // the phone. It rides only where the multiplexer reports it, and this harness's pane carries none, so
+  // no golden byte moved.
+  viewportRows: true,
 } satisfies Record<keyof PaneWire, true>;
 
 const DEVICE_AUTH_KEYS = {
@@ -560,6 +564,7 @@ describe("solo zero-tax — wire shapes carry no crew dimension", () => {
       "todos",
       "turnId",
       "usage",
+      "viewportRows",
       "workspaceId",
       "workspaceLabel",
       "workspaceNumber",

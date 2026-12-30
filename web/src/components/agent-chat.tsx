@@ -1534,6 +1534,7 @@ export function AgentChat({
         requestedLines,
         detectedRevision: shown.revision,
         agent: agent?.agent,
+        paneRows: agent?.viewportRows,
         prompt,
       };
       // Two recipes behind one block: a single guarded keystroke for an option, and the plan
@@ -1565,7 +1566,7 @@ export function AgentChat({
       // what someone just thumb-typed. Option taps ignore it.
       return result.status === "sent";
     },
-    [refuseWrite, paneId, scope, requestedLines, shown.revision, agent?.agent, revalidator, showAfterSend, asksAnswered, paneAsk, settleAskTap, agent?.hold],
+    [refuseWrite, paneId, scope, requestedLines, shown.revision, agent?.agent, agent?.viewportRows, revalidator, showAfterSend, asksAnswered, paneAsk, settleAskTap, agent?.hold],
   );
 
   // Tap a wizard control (an option digit, step navigation, or the review step's submit/cancel).
@@ -3048,6 +3049,7 @@ export function AgentChat({
                 actsDisabledByCache ? undefined : (cancel) => void signalTrouble({ kind: "dialog", paneId, scope, agent: cancel.agent, screen: unreadDialogScreen(cancel) })
               }
               promptDisabled={readOnly || gone}
+              paneRows={agent?.viewportRows}
               paneId={paneId}
               scope={scope}
               stale={actsDisabledByCache}
