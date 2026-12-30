@@ -48,6 +48,18 @@ async function open(page: Page, layout: "box" | "field", hand: "right" | "left")
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(answer) });
     },
   );
+  // Playwright's Linux WebKit ships no MediaRecorder (a real iPhone has one), and without one the
+  // composer draws no mic (voice-takeover.spec.ts has the full stand-in). Nothing is recorded here, so
+  // the class only has to say it can.
+  await page.addInitScript(() => {
+    if ("MediaRecorder" in window) return;
+    class StandInRecorder extends EventTarget {
+      static isTypeSupported(type: string) {
+        return type === "audio/mp4";
+      }
+    }
+    Object.defineProperty(window, "MediaRecorder", { configurable: true, value: StandInRecorder });
+  });
   if (layout === "field") await wearPlainLook(page);
   await page.addInitScript((which) => localStorage.setItem("collie:display-prefs:v4", JSON.stringify({ hand: which })), hand);
   await page.goto("/pane/w1:p1");
