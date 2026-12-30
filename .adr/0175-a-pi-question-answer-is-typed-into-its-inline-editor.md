@@ -183,13 +183,16 @@ lines and on wrapped rows alike. The reason for a bound is unchanged: the answer
 a read of the whole answer, and a scrolled editor hides part of it.
 
 - **The pane's height comes from the bridge.** `AgentView.viewportRows` is new: Herdr's
-  `scroll.viewport_rows`, tmux's `pane_height`, and the row counts zellij, TUIOS and tern report.
+  `scroll.viewport_rows`, the Herdr core's terminal `rows`, tmux's `pane_height`, and the row counts
+  zellij and tern report. TUIOS reports none: its window `height` may count the window's frame, which
+  is not measured, and a height two rows too large would allow one line more than the editor shows.
   The phone passes it to the answer recipe and to the card, which says "Up to 22 lines" on a pane
   76 rows high.
 - **With no height the limit is five,** as before: an older bridge, a crew member that has not
   updated, a multiplexer that reports none.
 - **The reader takes a taller editor.** `MAX_ANSWER_ROWS` in `harness/pi/ask.ts` went from 8 to 60, a
-  pane 200 rows high. A scrolled editor still does not read: its two rules differ.
+  pane 200 rows high. A scrolled editor still does not read: its two rules differ. `answerRows` stops
+  at the same 60, so no answer is typed that the reader would not read back (review of PR 195).
 
 **Not measured on a phone yet:** an answer of more than five lines through a live pi. Each line is
 still proven on the screen before the next key, so an editor that showed fewer rows than this rule

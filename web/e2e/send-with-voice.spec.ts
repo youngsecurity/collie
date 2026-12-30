@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { en } from "@/lib/i18n/messages/en";
 
-import { installApiStub } from "./fixtures/api";
+import { installApiStub, pinLocale } from "./fixtures/api";
 import { wearPlainLook } from "./fixtures/collie-theme";
 
 // SEND AND THE MICROPHONE SIDE BY SIDE (this fork, issue 188; ADR 0057, fork addendum). With speech set up, upstream
@@ -25,6 +25,8 @@ interface Seen {
 async function open(page: Page, layout: "box" | "field", hand: "right" | "left"): Promise<Seen> {
   const seen: Seen = { sends: [], clips: 0 };
   await installApiStub(page);
+  // The controls are found by their English names (CLAUDE.md, the locale rule).
+  await pinLocale(page, "en");
   // Registered after the stub, so they win: this bridge publishes a speech provider and takes a send.
   await page.route("**/api/config", (route) =>
     route.fulfill({

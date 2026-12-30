@@ -27,6 +27,7 @@ import { describeApiError, describeThrownError } from "./api-error-message";
 import { dialogDetector, guardDialog, sendBoundKeys, type DialogTarget } from "./dialog-guard";
 import { DIALOG_CONTRACT } from "./harness/dialog-contract";
 import { pollUntil, sanitizeTypedText, type ActionResult, type PollOutcome, type Sleep } from "./harness/guard";
+import { MAX_ANSWER_ROWS } from "./harness/pi/ask";
 import type { PromptModel } from "./harness/prompt-model";
 import { t } from "./i18n";
 import { requireProfile } from "./surface/profile";
@@ -89,10 +90,12 @@ const EDITOR_SCREEN_SHARE = 0.3;
  * hides what the read must prove. Measured on pi-tui 1.12.0's own Editor at 24, 40, 76 and 120 rows
  * (this fork, issue 189): it showed 7, 12, 22 and 36 rows, and one more line put a scroll mark in its
  * border. With the height unknown (an older bridge, a multiplexer that does not report it) the floor.
+ * Never more than the dialog reader takes (`MAX_ANSWER_ROWS`): a taller answer would be typed and
+ * then not read back.
  */
 export function answerRows(paneRows: number | undefined): number {
   if (paneRows === undefined || !Number.isFinite(paneRows) || paneRows <= 0) return MIN_ANSWER_ROWS;
-  return Math.max(MIN_ANSWER_ROWS, Math.floor(paneRows * EDITOR_SCREEN_SHARE));
+  return Math.min(MAX_ANSWER_ROWS, Math.max(MIN_ANSWER_ROWS, Math.floor(paneRows * EDITOR_SCREEN_SHARE)));
 }
 
 type Target = DialogTarget<"prompt-select"> & { sleep?: Sleep; paneRows?: number };

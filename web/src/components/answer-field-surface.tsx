@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { MessageSquarePlus } from "lucide-react";
 
 import { InlineEditor, InlineEditorOffer } from "@/components/ui/inline-editor";
-import { answerDraftKey, dropAnswer, keepAnswer, keptAnswer, type KeptAnswer } from "@/lib/answer-drafts";
+import { answerDraftKey, answerIdentity, dropAnswer, keepAnswer, keptAnswer, type KeptAnswer } from "@/lib/answer-drafts";
 import { ANSWER_MAX_LENGTH } from "@/lib/answer-field";
 import type { WizardStepChip } from "@/lib/harness/wizard-model";
 import { t } from "@/lib/i18n";
@@ -114,43 +114,60 @@ export interface AnswerEditor {
 
 /**
  * Where a card keeps its unsent answer while the card is off screen (lib/answer-drafts.ts, this fork,
- * issue 184): the key of this card on this pane, and the question the card shows now. A card that
- * mounts again over the same question opens with the text and caret it held; over another question it
- * opens empty. Absent (a card with no pane), nothing is kept.
+ * issue 184): the key of this card on this pane, and the identity of the question the card shows now.
+ * A card that mounts again over the same question opens with the text and caret it held; over another
+ * question it opens empty. Absent (a card with no pane), nothing is kept.
  */
 export interface AnswerMemory {
   key: string;
-  asked: AskedQuestion;
+  identity: string;
 }
 
-/** A card's {@link AnswerMemory}: none for a card that names no pane (a presentational test). */
-export function answerMemoryOf(paneId: string | undefined, scope: Scope | undefined, card: string, asked: AskedQuestion): AnswerMemory | undefined {
-  return paneId === undefined ? undefined : { key: answerDraftKey(paneId, scope, card), asked };
+/**
+ * A card's {@link AnswerMemory}: none for a card that names no pane (a presentational test). `choices`
+ * is the question's options as the card reads them, so the same words asked with other choices are
+ * another question.
+ */
+export function answerMemoryOf(
+  paneId: string | undefined,
+  scope: Scope | undefined,
+  card: string,
+  asked: AskedQuestion,
+  choices: string,
+): AnswerMemory | undefined {
+  return paneId === undefined ? undefined : { key: answerDraftKey(paneId, scope, card), identity: answerIdentity(asked, choices) };
 }
 
 /** The state of one card's answer editor; see {@link AnswerEditor}. */
 export function useAnswerEditor(memory?: AnswerMemory): AnswerEditor {
   // Read once, at mount. A kept answer written for another question is dropped by the read itself.
-  const [restored] = useState(() => (memory === undefined ? null : keptAnswer(memory.key, memory.asked)));
+  const [restored] = useState(() => (memory === undefined ? null : keptAnswer(memory.key, memory.identity)));
   const [editorOpen, setEditorOpen] = useState(restored !== null);
   const [draft, setDraftState] = useState(restored?.draft ?? "");
   const [seenText, setSeenText] = useState(restored?.seenText ?? "");
   const [seenAsked, setSeenAsked] = useState<AskedQuestion>(restored?.asked ?? { question: "", step: "" });
   const [selection, setSelectionState] = useState<readonly [number, number] | null>(restored?.selection ?? null);
-  const [moved, setMoved] = useState<string | null>(null);
-  const [questionMoved, setQuestionMoved] = useState<string | null>(null);
+  // A notice a refused Send raised comes back with the answer: the person may not have acted on it yet.
+  const [moved, setMoved] = useState<string | null>(restored?.moved ?? null);
+  const [questionMoved, setQuestionMoved] = useState<string | null>(restored?.questionMoved ?? null);
 
   const key = memory?.key;
+  // The identity of the question the card shows in THIS render. The kept answer carries the identity
+  // of the question the editor was opened over, and takes this one only when a Send told the person
+  // that the dialog moved.
+  const shown = memory?.identity ?? "";
   // The open editor is written through on every change, so nothing is lost when the card unmounts.
   // What is kept lives in a ref, not in this render's state: one keystroke changes the text and the
   // caret in the same event, and the second write must build on the first, not on the last render.
-  const live = useRef<{ open: boolean; answer: KeptAnswer }>({
+  const live = useRef<{ open: boolean; sending: boolean; answer: KeptAnswer }>({
     open: restored !== null,
-    answer: restored ?? { draft: "", seenText: "", asked: { question: "", step: "" }, selection: null },
+    sending: false,
+    answer: restored ?? { identity: shown, draft: "", seenText: "", asked: { question: "", step: "" }, selection: null, moved: null, questionMoved: null },
   });
   const keep = (next: Partial<KeptAnswer>) => {
     live.current.answer = { ...live.current.answer, ...next };
-    if (key !== undefined && live.current.open) keepAnswer(key, live.current.answer);
+    // Not while a send is in flight: an answer on its way must not be offered back as unsent.
+    if (key !== undefined && live.current.open && !live.current.sending) keepAnswer(key, live.current.answer);
   };
   const forget = () => {
     live.current.open = false;
@@ -166,7 +183,7 @@ export function useAnswerEditor(memory?: AnswerMemory): AnswerEditor {
     setQuestionMoved(null);
     setEditorOpen(true);
     live.current.open = true;
-    keep({ draft: prefill, seenText: fieldText, asked, selection: null });
+    keep({ identity: shown, draft: prefill, seenText: fieldText, asked, selection: null, moved: null, questionMoved: null });
   }
 
   function setDraft(value: string) {
@@ -197,19 +214,33 @@ export function useAnswerEditor(memory?: AnswerMemory): AnswerEditor {
     const questionChanged = !sameQuestion(asked, seenAsked);
     const fieldChanged = field.text !== seenText;
     if (questionChanged || fieldChanged) {
+      const nextQuestionMoved = questionChanged ? asked.question : null;
+      const nextMoved = fieldChanged ? field.text : null;
       setSeenAsked(asked);
       setSeenText(field.text);
-      setQuestionMoved(questionChanged ? asked.question : null);
-      setMoved(fieldChanged ? field.text : null);
-      // The person has now been told what moved; the draft is kept for what the card shows.
-      keep({ seenText: field.text, asked });
+      setQuestionMoved(nextQuestionMoved);
+      setMoved(nextMoved);
+      // The person is told what moved. The draft is kept for what the card shows now, with the notice.
+      keep({ identity: shown, seenText: field.text, asked, moved: nextMoved, questionMoved: nextQuestionMoved });
       return;
     }
-    if (await onAnswer(text)) {
+    // In flight, the answer is not kept: a card that mounts meanwhile must not offer it back as unsent.
+    live.current.sending = true;
+    if (key !== undefined) dropAnswer(key);
+    let landed = false;
+    try {
+      landed = await onAnswer(text);
+    } finally {
+      live.current.sending = false;
+    }
+    if (landed) {
       setEditorOpen(false);
       setMoved(null);
       setQuestionMoved(null);
       forget();
+    } else {
+      // Not sent: the answer is unsent again, with whatever was typed while the send ran.
+      keep({ moved: null, questionMoved: null });
     }
   }
 

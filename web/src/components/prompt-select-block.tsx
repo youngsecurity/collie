@@ -288,7 +288,7 @@ export function PromptSelectBlock({ prompt, lines, onAction, disabled, paneId, s
   // reuses this card for the next question, which may ask the same words with other choices.
   const asked = { question: prompt.question, step: isCustom ? `${prompt.caption ?? ""}\n${prompt.coreSignature}` : "" };
   // The unsent text is kept for this question while the card is off screen (issue 184).
-  const editor = useAnswerEditor(answerMemoryOf(paneId, scope, "prompt-select", asked));
+  const editor = useAnswerEditor(answerMemoryOf(paneId, scope, "prompt-select", asked, prompt.coreSignature));
   const terminalFocused = feedback?.focused ?? false;
   const locked = Boolean(disabled) || offline || sending !== null || terminalFocused;
   const isAnswer = feedback?.purpose === "answer" || isCustom;

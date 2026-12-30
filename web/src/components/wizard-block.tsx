@@ -63,7 +63,9 @@ export function WizardBlock({ wizard, lines, onAction, onAnswer, disabled, paneI
   const [sending, setSending] = useState<string | null>(null);
   const field = wizard.phase === "question" ? wizard.field : undefined;
   const asked = { question: wizard.phase === "question" ? wizard.question : "", step: stepOf(wizard.steps) };
-  const editor = useAnswerEditor(answerMemoryOf(paneId, scope, "wizard", asked));
+  // The step's options, for the kept answer's identity: the same words with other options are another question.
+  const choices = wizard.phase === "question" ? (wizard.coreSignature ?? wizard.options.map((option) => option.label).join("\n")) : "";
+  const editor = useAnswerEditor(answerMemoryOf(paneId, scope, "wizard", asked, choices));
   const locked = Boolean(disabled) || sending !== null || (field?.focused ?? false);
   const answerLocked = Boolean(disabled) || offline || sending !== null;
 
