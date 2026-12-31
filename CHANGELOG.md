@@ -37,13 +37,19 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 ## [Unreleased]
 
+### Fixed
+
+- **A question stays readable on a Confirm tab.** On the Confirm tab of a pick-several question, the conversation hid the question while the card below showed only the answers so far, so the question stood on neither. The conversation keeps the question there. This came with the question drawn once, and affected opencode.
+- **An older send cannot replace a newer answer.** If you left a question card while an answer was being sent and wrote a new answer on your return, the old send could put its text back over the new one when it failed, or remove it when it landed. It now leaves the newer answer alone.
+- **An answer of flag emoji is measured as Pi measures it.** A flag counts two columns in Pi's answer editor and counted one in Collie's length check, so a long row of flags could pass the check and then not fit.
+
 ## [1.27.4+ys.3] - 2026-12-31
 
 ### Fixed
 
 - **A kept answer is tied to the question's choices.** An answer you were writing came back for any question with the same words. It now also needs the same choices, so a question asked again with other options opens empty. A notice that the question or the field moved comes back with the answer, and an answer that is being sent is not offered back as unsent. ([ec338668](https://github.com/youngsecurity/collie/commit/ec338668))
 - **The longer Pi answer limit also works on Herdr core, and stops at 60 lines.** Herdr core panes did not report their height, so they kept the five-line limit. A pane taller than 200 rows allowed more lines than Collie can read back. TUIOS panes keep the five-line limit until their height is measured. ([ec338668](https://github.com/youngsecurity/collie/commit/ec338668))
-- **A question is drawn once in Chat, and the text before it stays in view.** When an agent asked a question, Chat showed it twice: a card in the conversation with every option, and the card below with the same options as buttons. On a phone the two filled the screen, the options looked doubled, and what the agent wrote before the question was pushed out of view. The card in the conversation now says "Answer in the card below" and leaves the question and its options to the card with the buttons. Once answered, it shows the question and the answer as before. Closes #179 and #180. ([9fc2e406](https://github.com/youngsecurity/collie/commit/9fc2e406))
+- **A question is drawn once in Chat, and the text before it stays in view.** When an agent asked a question, Chat showed it twice: a card in the conversation with every option, and the card below with the same options as buttons. On a phone the two filled the screen, the options looked doubled, and what the agent wrote before the question was pushed out of view. For a single question, the card in the conversation now says "Answer in the card below" and leaves the question and its options to the card with the buttons. A card that holds several questions still shows them all, because the card below shows one step at a time. Once answered, it shows the question and the answer as before. Closes #179 and #180. ([9fc2e406](https://github.com/youngsecurity/collie/commit/9fc2e406))
 
 ## [1.27.4+ys.2] - 2026-12-30
 

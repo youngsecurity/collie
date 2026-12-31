@@ -102,7 +102,10 @@ single question (a pi custom answer included), the wizard step and the multi-sel
 - **A notice comes back with it.** When a Send found the field or the question moved, the notice it
   raised is kept too, so the next Send is not a surprise.
 - **Not while it is being sent.** An answer on its way is not offered back as unsent. If the send
-  fails, it is unsent again.
+  fails, it is unsent again, unless a card that mounted meanwhile has kept a newer answer: an older
+  send neither overwrites nor removes that one (review of PR 199). A card that mounted during the
+  send and holds no answer stays empty until it mounts again; the failed answer is kept, not shown
+  at once. That gap is accepted: it needs a failed send inside the seconds a send takes.
 - **Nothing is sent by it.** Giving the text back fills the editor. Send is still the person's tap,
   and rule 3 above (clear only what was seen) and the moved-question check run on that tap as before.
 - **In memory only.** No storage, no request, no count. A reload of the app forgets it, as it forgets

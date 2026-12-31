@@ -78,6 +78,11 @@ export function keptAnswer(key: string, identity: string): KeptAnswer | null {
   return null;
 }
 
+/** Whether an answer is kept under `key`, for whichever question. */
+export function hasAnswer(key: string): boolean {
+  return kept.has(key);
+}
+
 /** Forget the answer under `key`: it was sent, or the person closed the editor. */
 export function dropAnswer(key: string): void {
   kept.delete(key);

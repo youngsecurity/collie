@@ -146,7 +146,9 @@ export function rowsOf(line: string, width: number): number {
   let rows = 1;
   let used = 0;
   for (const word of line.split(" ")) {
-    let w = displayWidth(word);
+    // pi's own width, a flag at two columns: counted narrower, a row of flags passed this check and
+    // then scrolled pi's editor (review of PR 199).
+    let w = piRowWidth(word);
     const gap = used === 0 ? 0 : 1;
     if (used + gap + w <= width) {
       used += gap + w;
