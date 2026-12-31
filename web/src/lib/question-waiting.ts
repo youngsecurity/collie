@@ -41,6 +41,20 @@ function isQuestionDialog(block: Block): boolean {
   }
 }
 
+/** Whether a question dialog's card in the dock draws the question and its options, not a review of answers. */
+function showsQuestion(block: Block): boolean {
+  switch (block.kind) {
+    case "prompt-select":
+      return true;
+    case "wizard":
+      return block.wizard.phase === "question";
+    case "multi-select":
+      return block.multi.phase === "checkbox";
+    default:
+      return false;
+  }
+}
+
 /**
  * The note to draw on the one running question card, keyed by that card's item id, or `{}` when the
  * join is not exact. An abandoned turn is not part of the conversation and is not read, exactly as
@@ -58,7 +72,13 @@ export function waitingQuestionNote(entries: readonly ChatEntry[], blocks: reado
   }
   const [only] = running;
   if (only === undefined || running.length !== 1) return {};
-  if (blocks.filter(isQuestionDialog).length !== 1) return {};
-  const note = { id: only, note: t("chat.question.answerBelow"), below: true } satisfies CardWaiting;
+  const dialogs = blocks.filter(isQuestionDialog);
+  const [dialog] = dialogs;
+  if (dialog === undefined || dialogs.length !== 1) return {};
+  const note: CardWaiting = { id: only, note: t("chat.question.answerBelow") };
+  // `below` tells the card it may leave the question to the dock (this fork, issues 179 and 180). Only
+  // when the dock's card draws the question: a review page draws the answers so far, and hiding the
+  // question in Chat then would leave it on neither card (review of PR 199).
+  if (showsQuestion(dialog)) note.below = true;
   return { [only]: note };
 }

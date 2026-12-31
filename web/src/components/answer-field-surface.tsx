@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { MessageSquarePlus } from "lucide-react";
 
 import { InlineEditor, InlineEditorOffer } from "@/components/ui/inline-editor";
-import { answerDraftKey, answerIdentity, dropAnswer, keepAnswer, keptAnswer, type KeptAnswer } from "@/lib/answer-drafts";
+import { answerDraftKey, answerIdentity, dropAnswer, hasAnswer, keepAnswer, keptAnswer, type KeptAnswer } from "@/lib/answer-drafts";
 import { ANSWER_MAX_LENGTH } from "@/lib/answer-field";
 import type { WizardStepChip } from "@/lib/harness/wizard-model";
 import { t } from "@/lib/i18n";
@@ -233,12 +233,15 @@ export function useAnswerEditor(memory?: AnswerMemory): AnswerEditor {
     } finally {
       live.current.sending = false;
     }
+    // The kept answer was dropped when the send began. Whatever stands under the key now was written
+    // by a card that mounted meanwhile, and it is newer: this send neither deletes nor overwrites it
+    // (review of PR 199).
     if (landed) {
       setEditorOpen(false);
       setMoved(null);
       setQuestionMoved(null);
-      forget();
-    } else {
+      live.current.open = false;
+    } else if (key === undefined || !hasAnswer(key)) {
       // Not sent: the answer is unsent again, with whatever was typed while the send ran.
       keep({ moved: null, questionMoved: null });
     }
