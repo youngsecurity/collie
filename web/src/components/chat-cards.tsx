@@ -138,6 +138,10 @@ export interface CardWaiting {
   body?: ReactNode;
   /** One line drawn in `body`'s place as it leaves, for a close the reader did not cause. */
   note?: string;
+  /** The dock below the stream draws this card's question as tappable options (lib/question-waiting.ts).
+   *  A card with one question then leaves the question and its options to the dock (this fork, issues
+   *  179 and 180). */
+  below?: boolean;
 }
 
 /**
@@ -1197,10 +1201,18 @@ function QuestionTool({
   // above its text and the card keeps the generic word.
   const header = call.questions.length === 1 ? call.questions[0]?.header : undefined;
   const asking = status === "running" && waiting?.body === undefined;
+  // THIS FORK (issues 179 and 180). While the dock below draws this one question, the card does not
+  // draw it a second time: on a phone the two copies filled the screen, the options read as doubled,
+  // and what the agent wrote before the question was pushed out of view. The card keeps its head and
+  // the line that points at the dock. Answered, dismissed, or with no dock card to point at, it draws
+  // the question in full, as upstream does. A card of several questions always does: the dock shows
+  // one step at a time. So this card's height does change once, when the answer lands and the dock
+  // card goes.
+  const below = asking && waiting?.below === true && !many;
   return (
     <Card data-waiting={anchor} className={cn("gap-0 overflow-hidden py-0", held)}>
       <ToolHead icon={CircleQuestionMark} label={header || t("chat.tool.question")} status={status} />
-      {call.questions.map((q, i) => (
+      {!below && call.questions.map((q, i) => (
         <QuestionBlock
           key={i}
           question={q}
