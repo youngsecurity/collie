@@ -109,7 +109,7 @@ const MAX_EDITOR_LABEL_ROWS = 3;
  *  terminal's rows before it scrolls (lib/pi-answer.ts `answerRows`), so 60 covers a pane 200 rows
  *  high. It was 8 while an answer was held to five rows (this fork, issue 189). A scrolled editor
  *  puts a scroll mark in one of its rules, the two rules then differ, and this reader returns null. */
-const MAX_ANSWER_ROWS = 60;
+export const MAX_ANSWER_ROWS = 60;
 /** A header row, one space in. */
 const HEADER_ROW = /^ \S/;
 /** A row at column 0: the footer and the header block of a frameless dialog. */

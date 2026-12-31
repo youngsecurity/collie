@@ -304,6 +304,8 @@ describe("submitPiAnswer", () => {
     expect([24, 40, 76, 120].map(answerRows)).toEqual([7, 12, 22, 36]);
     expect([undefined, 0, -3, Number.NaN, 10, 19].map(answerRows)).toEqual([5, 5, 5, 5, 5, 5]);
     expect(answerRows(20)).toBe(6);
+    // Never more than the dialog reader takes: 60 rows, a pane 200 rows high.
+    expect([200, 204, 1000].map(answerRows)).toEqual([60, 60, 60]);
   });
 
   it("lets as many lines through as a tall pane's editor shows, and refuses one more with that count", async () => {

@@ -1094,6 +1094,76 @@ describe("PromptSelectBlock, a stock pi question's custom answer", () => {
       expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
     });
 
+    // PR 195 review. A Send that found the question moved tells the person so. That notice comes back
+    // with the answer: without it the next Send would go to the new question unannounced.
+    it("comes back with the notice a refused Send raised", async () => {
+      const model = piModel("pi--v110-question-single.txt");
+      const next = { ...model, question: "Pick a size for the Collie probe?" };
+      const onAction = vi.fn();
+      const user = userEvent.setup();
+      const shown = render(<PromptSelectBlock prompt={model} paneId="w1:p1" onAction={onAction} />);
+      await user.click(screen.getByRole("button", { name: OFFER }));
+      await user.type(field(), "Navy");
+      shown.rerender(<PromptSelectBlock prompt={next} paneId="w1:p1" onAction={onAction} />);
+      await user.click(screen.getByRole("button", { name: "Send answer" }));
+      expect(screen.getByRole("status")).toHaveTextContent("Pick a size for the Collie probe?");
+      shown.unmount();
+      render(<PromptSelectBlock prompt={next} paneId="w1:p1" onAction={onAction} />);
+      expect(field()).toHaveValue("Navy");
+      expect(screen.getByRole("status")).toHaveTextContent("Pick a size for the Collie probe?");
+      expect(onAction).not.toHaveBeenCalled();
+    });
+
+    // PR 195 review. An answer on its way is not offered back as unsent.
+    it("is not given back while its send is in flight, and is unsent again when the send fails", async () => {
+      let settle: (landed: boolean) => void = () => {};
+      const onAction = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+      const user = userEvent.setup();
+      const shown = render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={onAction} />);
+      await user.click(screen.getByRole("button", { name: OFFER }));
+      await user.type(field(), "Navy");
+      await user.click(screen.getByRole("button", { name: "Send answer" }));
+      await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1));
+      shown.unmount();
+      const during = render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+      during.unmount();
+      await act(async () => settle(false));
+      render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(field()).toHaveValue("Navy");
+    });
+
+    it("is gone for good when the send in flight lands after the card left", async () => {
+      let settle: (landed: boolean) => void = () => {};
+      const onAction = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+      const user = userEvent.setup();
+      const shown = render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={onAction} />);
+      await user.click(screen.getByRole("button", { name: OFFER }));
+      await user.type(field(), "Navy");
+      await user.click(screen.getByRole("button", { name: "Send answer" }));
+      await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1));
+      shown.unmount();
+      await act(async () => settle(true));
+      render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+    });
+
+    // PR 195 review. A Claude answer field has no step, so its words alone named the question.
+    it("is given to no AskUserQuestion with the same words and other choices", async () => {
+      const model = fixtureModel("claude--select-menu.txt");
+      expect(model.feedback?.purpose).toBe("answer");
+      const user = userEvent.setup();
+      const shown = render(<PromptSelectBlock prompt={model} paneId="w1:p1" onAction={vi.fn()} />);
+      await user.click(screen.getByRole("button", { name: OFFER }));
+      await user.type(field(), "half an answer");
+      shown.unmount();
+      const same = render(<PromptSelectBlock prompt={model} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(field()).toHaveValue("half an answer");
+      same.unmount();
+      render(<PromptSelectBlock prompt={{ ...model, coreSignature: `${model.coreSignature}\n4. Another choice` }} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
+    });
+
     it("is given to no other pane", async () => {
       await writeAndLeave();
       render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w2:p1" onAction={vi.fn()} />);

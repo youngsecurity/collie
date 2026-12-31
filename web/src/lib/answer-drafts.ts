@@ -10,6 +10,8 @@
 //      answer is the person's own words. A reload forgets it, as it forgets the card.
 //   2. One question only. A kept answer is given back to the question it was written for and to no
 //      other: a card that mounts over a different question gets nothing, and the kept answer is dropped.
+//      The question is known by its words, its step and its choices (`answerIdentity`): the same words
+//      asked again with other choices are another question.
 //   3. Nothing is sent from here. Giving the text back fills the editor; Send stays the person's tap,
 //      and the editor's own checks (the field moved, the question moved) run on it as before.
 
@@ -21,8 +23,15 @@ export interface AnswerQuestion {
   step: string;
 }
 
+/** What tells one question from another: its words, its step, and its choices as the card reads them. */
+export function answerIdentity(asked: AnswerQuestion, choices: string): string {
+  return [asked.question, asked.step, choices].join("\u0000");
+}
+
 /** What an open answer editor holds. */
 export interface KeptAnswer {
+  /** The question the answer is kept for ({@link answerIdentity}). */
+  identity: string;
   draft: string;
   /** What the terminal's field held when the editor opened over it. */
   seenText: string;
@@ -30,6 +39,10 @@ export interface KeptAnswer {
   asked: AnswerQuestion;
   /** The caret or selection in the draft, start and end; null before the field reported one. */
   selection: readonly [number, number] | null;
+  /** What a refused Send found the field holding, still shown as a notice; null when none is. */
+  moved: string | null;
+  /** The question a refused Send found the dialog on, still shown as a notice; null when none is. */
+  questionMoved: string | null;
 }
 
 /** How many answers are kept at once: one card per pane is open at a time, so this is about 24 panes. */
@@ -53,13 +66,14 @@ export function keepAnswer(key: string, answer: KeptAnswer): void {
 }
 
 /**
- * The answer kept under `key`, when it was written for `asked`. An answer kept for another question
- * is dropped and null is returned: it must never reach a question it was not written for.
+ * The answer kept under `key`, when it was written for the question `identity` names. An answer kept
+ * for another question is dropped and null is returned: it must never reach a question it was not
+ * written for.
  */
-export function keptAnswer(key: string, asked: AnswerQuestion): KeptAnswer | null {
+export function keptAnswer(key: string, identity: string): KeptAnswer | null {
   const found = kept.get(key);
   if (found === undefined) return null;
-  if (found.asked.question === asked.question && found.asked.step === asked.step) return found;
+  if (found.identity === identity) return found;
   kept.delete(key);
   return null;
 }

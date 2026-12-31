@@ -37,6 +37,14 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 ## [Unreleased]
 
+## [1.27.4+ys.3] - 2026-12-31
+
+### Fixed
+
+- **A kept answer is tied to the question's choices.** An answer you were writing came back for any question with the same words. It now also needs the same choices, so a question asked again with other options opens empty. A notice that the question or the field moved comes back with the answer, and an answer that is being sent is not offered back as unsent. ([ec338668](https://github.com/youngsecurity/collie/commit/ec338668))
+- **The longer Pi answer limit also works on Herdr core, and stops at 60 lines.** Herdr core panes did not report their height, so they kept the five-line limit. A pane taller than 200 rows allowed more lines than Collie can read back. TUIOS panes keep the five-line limit until their height is measured. ([ec338668](https://github.com/youngsecurity/collie/commit/ec338668))
+- **A question is drawn once in Chat, and the text before it stays in view.** When an agent asked a question, Chat showed it twice: a card in the conversation with every option, and the card below with the same options as buttons. On a phone the two filled the screen, the options looked doubled, and what the agent wrote before the question was pushed out of view. The card in the conversation now says "Answer in the card below" and leaves the question and its options to the card with the buttons. Once answered, it shows the question and the answer as before. Closes #179 and #180. ([9fc2e406](https://github.com/youngsecurity/collie/commit/9fc2e406))
+
 ## [1.27.4+ys.2] - 2026-12-30
 
 ### Changed

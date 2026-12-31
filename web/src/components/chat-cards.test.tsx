@@ -333,6 +333,28 @@ describe("a question card", () => {
     expect(screen.queryByText("Waiting for an answer")).toBeNull();
   });
 
+  // This fork, issues 179 and 180. While the dock below draws this one question, the card leaves the
+  // question and its options to the dock: on a phone the two copies filled the screen.
+  it("draws neither the question nor its options while the dock below draws them", () => {
+    withWaiting(<ToolCard callId="call-1" tool={asked} status="running" waiting={{ id: "q1", note: "Answer in the card below", below: true }} />, {});
+    expect(screen.getByText("Answer in the card below")).toBeInTheDocument();
+    expect(screen.queryByText("Which color?")).toBeNull();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("draws the question in full once it is answered, whatever the dock did", () => {
+    withWaiting(<ToolCard callId="call-1" tool={{ ...asked, answers: [["Blue"]] }} status="done" waiting={{ id: "q1", note: "Answer in the card below", below: true }} />, {});
+    expect(screen.getByText("Which color?")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").length).toBeGreaterThan(1);
+  });
+
+  it("draws every question of a card that holds several, since the dock shows one step at a time", () => {
+    const several = { ...asked, questions: [asked.questions[0]!, { ...asked.questions[0]!, header: "Shape choice", question: "Which shape?" }] };
+    withWaiting(<ToolCard callId="call-1" tool={several} status="running" waiting={{ id: "q1", note: "Answer in the card below", below: true }} />, {});
+    expect(screen.getByText("Which color?")).toBeInTheDocument();
+    expect(screen.getByText("Which shape?")).toBeInTheDocument();
+  });
+
   it("reads the note through the context when it sits in a stream", () => {
     const { container } = withWaiting(<ItemView item={tool(asked, { id: "q1", status: "running" })} />, {
       q1: { id: "q1", note: "Answer in the card below" },

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { en } from "@/lib/i18n/messages/en";
 import { fixtureAgents, fixtureChatWindow, fixtureSnapshot, fixtureTranscript } from "@/test/handlers";
 
-import { installApiStub, installPaneWorld, paneCapture, type PaneWorld } from "./fixtures/api";
+import { installApiStub, pinLocale, installPaneWorld, paneCapture, type PaneWorld } from "./fixtures/api";
 
 // AN UNSENT ANSWER SURVIVES A VISIT TO HISTORY (this fork, issue 184). A pi question is open and the
 // person is writing an answer in the card. "Show entire history" opens another route, so the card
@@ -23,6 +23,8 @@ const OTHER = QUESTION.replaceAll("Pick a color for the Collie probe?", "Pick a 
 
 async function open(page: Page): Promise<PaneWorld> {
   await installApiStub(page);
+  // The controls are found by their English names (CLAUDE.md, the locale rule).
+  await pinLocale(page, "en");
   await page.addInitScript(() => localStorage.setItem("collie:dash-prefs:v1", JSON.stringify({ paneView: "terminal" })));
   const world = await installPaneWorld(page, {
     paneId: PANE,

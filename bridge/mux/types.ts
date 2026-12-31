@@ -288,7 +288,7 @@ export interface MuxPane extends MuxIdentity {
   readonly readableLines?: number;
   /**
    * The pane's height in rows, as the program in it sees its terminal. Absent when the multiplexer
-   * does not report it. The phone sizes a pi answer by it (web/src/lib/pi-answer.ts, this fork,
+   * does not report it, and on TUIOS, whose `height` may count the window's frame (not measured). The phone sizes a pi answer by it (web/src/lib/pi-answer.ts, this fork,
    * issue 189).
    */
   readonly viewportRows?: number;

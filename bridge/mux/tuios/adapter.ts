@@ -746,7 +746,6 @@ function toSnapshot(
       if (title !== undefined) pane.terminalTitle = title;
       // The scrollback above the screen plus the screen: what a `recent` read can return.
       if (window.height > 0) pane.readableLines = window.historyRows + window.height;
-      if (window.height > 0) pane.viewportRows = window.height;
       panes.push(pane);
     }
   });

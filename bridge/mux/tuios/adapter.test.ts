@@ -40,6 +40,17 @@ describe("the daemon is pinned", () => {
   });
 });
 
+// This fork, issue 189. TUIOS reports a window's `height`, which may count the window's frame; whether
+// it does is not measured. A height that is too large would let the phone type one line more than
+// pi's editor shows, so no height is reported and a pi answer keeps its five-line floor here.
+describe("the pane's height", () => {
+  test("is not reported", async () => {
+    const panes = (await new TuiosMux(new FakeTuios()).snapshot()).panes;
+    expect(panes.length).toBeGreaterThan(0);
+    expect(panes.filter((pane) => pane.viewportRows !== undefined)).toEqual([]);
+  });
+});
+
 describe("revision", () => {
   test("never goes backwards when the daemon restarts and counts from 0 again", async () => {
     const fake = new FakeTuios();
