@@ -470,7 +470,7 @@ uploads both under `if: failure()`. Open the HTML report (`playwright-report/`, 
 is evidence for a person, not a comparison. And never point Tier 2 at anything but the dev lane.
 
 The pre-push hook (`scripts/git-hooks/pre-push`) runs the backend suite and `cd web && bun run
-test`. It does not run the browser suite, a browser download does not belong in a hook that fires
+test`. A push of tags alone, on commits the remote already has, runs neither (see the escape hatches). It does not run the browser suite, a browser download does not belong in a hook that fires
 on every push. `cd web && bun run typecheck` covers `e2e/`; the root `bun run typecheck` does not.
 
 ## Linting — one linter, one config
@@ -514,6 +514,11 @@ a single command; never export one.
 | `SKIP_TYPECHECK=1` | `bun run build` / `collie build` | both typecheck steps |
 | `SKIP_TESTS=1` | `git push` (pre-push hook) | both test suites |
 | `SKIP_TAG_CHECK=1` | `git push` (pre-push hook) | the untagged-release warning |
+
+One switch runs MORE, not less. A push of tags alone, each on a commit a branch of the remote already
+holds, runs no typecheck and no suite: that commit's own push ran them, and a release pushes its
+commit and then its tag (this fork, 2026-12-31; `scripts/pre-push.test.sh`). `RUN_CHECKS_ON_TAG=1 git
+push` runs them for such a push anyway.
 
 The pre-commit hook's four guards are **independent** — `SKIP_VERSION_CHECK=1` does not disarm the
 lint guard, the crew-wire guard or the `flake.lock` guard.
