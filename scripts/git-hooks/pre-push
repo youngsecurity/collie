@@ -6,6 +6,10 @@
 # change against origin/main; CI runs the whole suite, in three shards, on every push.
 # Override once: SKIP_TYPECHECK=1 git push (skip typecheck) · SKIP_TESTS=1 git push (skip tests) ·
 # SKIP_TAG_CHECK=1 git push (skip the release-tag warning).
+#
+# A push of tags alone, each on a commit the remote already has on a branch, runs no typecheck and no
+# suite (this fork, 2026-12-31): that commit's push ran them minutes ago, and a release pushes the
+# commit and then its tag. Run them anyway with: RUN_CHECKS_ON_TAG=1 git push.
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
@@ -14,6 +18,25 @@ ROOT="$(git rev-parse --show-toplevel)"
 # <remote sha>` line per ref. Read it NOW, before any suite runs: a suite that reads stdin would eat
 # it, and the ranges are what the tag check works from.
 pushed_refs="$(cat)"
+
+# Whether this push carries tags only, every one of them on a commit that a branch of the remote
+# already holds. Decided here, while git's own environment still applies. A deleted ref, a branch, or a
+# tag on a commit the remote has not seen makes it false, and so does an empty push.
+remote_name="${1:-origin}"
+tags_on_pushed_commits=0
+if [ "${RUN_CHECKS_ON_TAG:-}" != "1" ] && [ -n "$pushed_refs" ]; then
+  tags_on_pushed_commits=1
+  while read -r local_ref local_sha _remote_ref _remote_sha; do
+    [ -n "${local_ref:-}" ] || continue
+    case "$local_ref" in refs/tags/*) ;; *) tags_on_pushed_commits=0; break ;; esac
+    case "$local_sha" in *[!0]*) ;; *) tags_on_pushed_commits=0; break ;; esac
+    commit="$(git rev-parse --verify --quiet "${local_sha}^{commit}" || true)"
+    if [ -z "$commit" ] || [ -z "$(git for-each-ref --contains "$commit" --count=1 "refs/remotes/${remote_name}/")" ]; then
+      tags_on_pushed_commits=0
+      break
+    fi
+  done <<<"$pushed_refs"
+fi
 
 # Everything below this line runs test suites, and git has exported GIT_DIR (and, depending on the
 # hook, GIT_INDEX_FILE and friends) into this process. Those override repository discovery for every
@@ -24,7 +47,9 @@ pushed_refs="$(cat)"
 unset "${!GIT_@}" 2>/dev/null || true
 
 # ── Typecheck (the Vite build does NOT typecheck; catch it before it ships) ──
-if [ "${SKIP_TYPECHECK:-}" = "1" ]; then
+if [ "$tags_on_pushed_commits" = "1" ]; then
+  echo "pre-push: tags only, on commits ${remote_name} already has: the typecheck and the suites ran when those commits were pushed" >&2
+elif [ "${SKIP_TYPECHECK:-}" = "1" ]; then
   echo "pre-push: SKIP_TYPECHECK=1 — skipping typecheck" >&2
 else
   echo "pre-push: typechecking backend (bun run typecheck)…" >&2
@@ -46,7 +71,9 @@ EOF
 fi
 
 # ── Tests ───────────────────────────────────────────────────────────────────
-if [ "${SKIP_TESTS:-}" = "1" ]; then
+if [ "$tags_on_pushed_commits" = "1" ]; then
+  : # Said once, above.
+elif [ "${SKIP_TESTS:-}" = "1" ]; then
   echo "pre-push: SKIP_TESTS=1 — skipping test suite" >&2
 else
   # `./bridge` and NOT `./integration`: the two-instance crew drill lives there on purpose and CI
