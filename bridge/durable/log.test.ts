@@ -348,13 +348,15 @@ describe("a reopened log", () => {
   test("a torn last line is left alone and the next row starts on a line of its own", async () => {
     const { log, path } = await newLog();
     await log.apply([text("i1", "one")]);
-    await appendFile(path, '{"k":"item","at":"2026');
+    // How every item row starts, with no year in it: the count below named 2026 and failed when the year turned.
+    const rowStart = '{"k":"item","at":"';
+    await appendFile(path, `${rowStart}2026`);
     const reopened = new PaneLog(path);
     await reopened.apply([text("i2", "two")]);
     // The torn fragment is one unreadable line; both whole rows around it are read.
     expect(itemIds(await rows(path))).toEqual(["i1", "i2"]);
     const lines = (await readFile(path, "utf8")).split("\n");
-    expect(lines.filter((line) => line.startsWith('{"k":"item","at":"2026')).length).toBe(3);
+    expect(lines.filter((line) => line.startsWith(rowStart)).length).toBe(3);
   });
 
   test("the log outlives the object that wrote it and the pane it describes", async () => {

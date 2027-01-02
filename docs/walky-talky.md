@@ -328,6 +328,11 @@ inbox, not typed, and the receipt reads `cancelled by sender` or `dropped by the
 message that was already typed cannot be taken back; the answer says so, and the receipt stands. Only
 the sender can cancel. On a crew, a message held on another machine is taken back on that machine. It is not cancelled.
 
+One case reads differently. When the box holds a message the agent gave back, Chat shows a
+**Back in the box** card, and a message that waits for that box is listed on the card with its own
+Cancel. The line under the box and the mark above it stay quiet for a message the card lists. A
+message cancelled there stays in the inbox, not typed, and its receipt reads `cancelled`.
+
 Two messages to one pane are typed one after the other, never into each other. The second waits
 while the first is typed, and its receipt stays "queued". A message that still waits after 2
 minutes stays in the inbox as `pane busy`.
@@ -492,8 +497,8 @@ Each receipt state shows the words in the table above, with the reason after "no
   line shows `not sent: pane replaced` and nothing is typed. A pane from a machine older than tokens
   gets the bare address. A line under the box shows "Message to" the pane and the receipt state.
   While it says "queued" or "held", the line follows the receipt and changes to the final word. A
-  held message adds "Typed when the box clears or the turn ends, up to 60 minutes. Do not send it
-  again." Tap "Dismiss" to clear the line. A plain tap on Send still sends the text as before.
+  held message adds "Typed when the box clears or the turn ends. Do not send it again." Tap
+  "Dismiss" to clear the line. A plain tap on Send still sends the text as before.
 - **Message all agents.** On the Crew page, tap "Message all agents". Write the text, pick "Send
   to" (`All machines` or one machine) and tap "Send message". The sheet then asks
   "Message 5 agents on 2 machines?" with the count for that choice. The count leaves out machines

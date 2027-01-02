@@ -249,6 +249,12 @@ interface ComposerProps {
    */
   held?: readonly HeldRow[] | undefined;
   /**
+   * The walky talky messages Chat's "Back in the box" card lists as waiting for the box (issue 198),
+   * by id. The card says what they wait for and carries their Cancel, so the outcome line and the held
+   * mark here stay quiet for them. The pane view takes the same messages' rows out of {@link held}.
+   */
+  listedInChat?: ReadonlySet<string> | undefined;
+  /**
    * The Chat window's journal turns, as AgentChat already read them. Their one job here is settling
    * a send that ended `unknown` (#511, `lib/unknown-send.ts`): when the sent text lands as a new
    * user turn, the kept draft and its notice retire as sent. Absent or empty until Chat is read —
@@ -489,7 +495,7 @@ interface ClearedDraft {
 
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { paneId, instance, surface, starting = false, unreachableNote, scope, stopOffered = false, agent, canSteer, returnedDraft = false, isShell, cwd, gone, readOnly, composing, onAnswerDialog, dialogCard = false, text, terminalDraft, rawTerminalDraft, prefs, display, onSent, onOpenMessages, held: heldRows, chatEntries, pullHandle, draftNoticeSlot, changesPill, zoomPill, stale, hand = "right", layout = "field", aboveBelt, floatingHint, screen, todos, subagents, jobs },
+  { paneId, instance, surface, starting = false, unreachableNote, scope, stopOffered = false, agent, canSteer, returnedDraft = false, isShell, cwd, gone, readOnly, composing, onAnswerDialog, dialogCard = false, text, terminalDraft, rawTerminalDraft, prefs, display, onSent, onOpenMessages, held: heldRows, listedInChat, chatEntries, pullHandle, draftNoticeSlot, changesPill, zoomPill, stale, hand = "right", layout = "field", aboveBelt, floatingHint, screen, todos, subagents, jobs },
   ref,
 ) {
   const revalidator = useRevalidator();
@@ -1025,6 +1031,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     paneId,
     instance,
     scope,
+    listed: listedInChat,
     onTaken: () => {
       clearComposedDraft();
       revalidator.revalidate();

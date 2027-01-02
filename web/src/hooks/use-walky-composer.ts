@@ -51,11 +51,17 @@ function outcomeNote(label: string, receipt: WalkyReceipt): WalkyNote {
  * of its own) and shows the final word once the receipt leaves `accepted`. A held message (`accepted`
  * with a reason, M62 spec 02) shows "held" with its reason and when it will be typed. A message to
  * another pane is not in this pane's list, so its strip keeps the first word.
+ *
+ * A message Chat's "Back in the box" card lists as waiting for the box (`listed`, issue 198) is told
+ * there, with its Cancel: the outcome line is withheld while the followed message is one of them, and
+ * the held mark does not count them. Once a message leaves that list (typed, or taken back) the line
+ * says how it ended, as it always did.
  */
 export function useWalkyComposer({
   paneId,
   instance,
   scope,
+  listed,
   onTaken,
   onChanged,
 }: {
@@ -63,6 +69,8 @@ export function useWalkyComposer({
   /** The pane's current session instance, when its machine reports one. The address then names it. */
   instance?: string | undefined;
   scope: Scope | undefined;
+  /** The ids of the messages another notice already lists as waiting for this pane's box. Default: none. */
+  listed?: ReadonlySet<string> | undefined;
   /** The message left. The composer clears its draft and revalidates the pane. */
   onTaken: () => void;
   /** A held message was taken back: the pane's list should be read again. Default: nothing, the poll reads it. */
@@ -135,11 +143,16 @@ export function useWalkyComposer({
 
   // The messages held for THIS pane (M62 spec 03): what the mark above the box counts. Read from the same
   // list as everything else, so it adds no request of its own, and it goes when the hold ends either way.
-  const held = useMemo(() => (log === null ? 0 : heldForPane(log.rows, address).length), [log, address]);
+  const held = useMemo(
+    () => (log === null ? 0 : heldForPane(log.rows, address).filter((row) => listed?.has(row.id) !== true).length),
+    [log, address, listed],
+  );
+  // The followed message is one the returned card lists: that card says it, so this line does not.
+  const toldElsewhere = followed !== null && listed?.has(followed.id) === true;
 
   return {
     aim,
-    note: shown,
+    note: toldElsewhere ? null : shown,
     sending,
     /** How many messages wait for this pane's box to clear (M62 spec 03). */
     held,
