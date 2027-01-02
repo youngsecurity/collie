@@ -71,8 +71,9 @@ import { paneSurface } from "@/lib/send-slot";
 import { answerAsk, cardHashOf, type AskTapResult } from "@/lib/dialog-ask";
 import { holdAskOfNote, screenCardMayAnswer } from "@/lib/surface/hold";
 import { askOptionFor } from "@/lib/ask-reply";
-import { cancelHeldSend, cancelWalky, dropWalky, refreshNow } from "@/lib/api";
+import { cancelHeldSend, cancelWalky, dropWalky, isApiErrorStatus, refreshNow } from "@/lib/api";
 import { describeThrownError } from "@/lib/api-error-message";
+import { waitingOnCard, walkyIdsOf } from "@/lib/box-waiting";
 import { sameKeys } from "@/lib/harness/prompt-model";
 import { askOf, type Ask } from "@/lib/surface/surface";
 import { focusQuestionCard } from "@/lib/dialog-focus";
@@ -1962,6 +1963,43 @@ export function AgentChat({
     [refuseWrite, paneId, scope, revalidator],
   );
 
+  // WHAT WAITS FOR THE BOX IS TOLD ONCE, ON THE RETURNED CARD (this fork, issue 198). While Chat draws a
+  // "Back in the box" card, the held sends that wait for that box are listed on it, under its text, and
+  // nowhere else: the composer gets the held rows without them, and the ids of the walky talky messages
+  // among them, so its held card, its outcome line and its held mark stay quiet for those. The card is
+  // Chat's, so with the terminal shown, or a Chat window that is not live, the composer keeps every row.
+  // It keeps them on a crew member's pane too, where the card could not carry the Cancel (`waitingOnCard`).
+  const returnedCardShown = chatShown && chatFeed.window.status.kind === "live" && chatFeed.window.queuedSends.some((row) => row.state === "returned");
+  const heldRows = agent?.held;
+  const onLead = isLead(scope);
+  const boxWaitingRows = useMemo(() => waitingOnCard(heldRows, { card: returnedCardShown, lead: onLead }), [heldRows, returnedCardShown, onLead]);
+  const composerHeld = useMemo(() => (boxWaitingRows.length === 0 ? heldRows : heldRows?.filter((row) => !boxWaitingRows.includes(row))), [heldRows, boxWaitingRows]);
+  const listedInChat = useMemo(() => walkyIdsOf(boxWaitingRows), [boxWaitingRows]);
+  // Cancel on a waiting row: the held-cancel route, the one the held card's own Cancel takes.
+  const cancelWaiting = useCallback(
+    async (requestId: string): Promise<boolean> => {
+      const refusal = refuseWrite();
+      if (refusal) {
+        setStatus(refusal, "error");
+        return false;
+      }
+      try {
+        const answer = await cancelHeldSend(requestId, paneId, scope);
+        // A stored receipt means the request already went out; none means it is going out now.
+        if (answer.result === "refused") setStatus(t(answer.receipt === undefined ? "composer.held.cancelLate" : "composer.held.wentOut"), "warn");
+      } catch (e) {
+        // An unknown id is a row another phone already took away: the refresh below drops it.
+        if (!isApiErrorStatus(e, 404)) {
+          setStatus(describeThrownError(e), "error");
+          return false;
+        }
+      }
+      revalidator.revalidate();
+      return true;
+    },
+    [refuseWrite, paneId, scope, revalidator],
+  );
+
   // NOTE: the composer is deliberately NOT auto-focused on open/switch — that would pop the Android
   // keyboard and cover the output. You read the pane first, then tap the input to type. (Explicit
   // actions inside the composer still focus it; the mirror tap focuses it via composerRef.)
@@ -2809,6 +2847,13 @@ export function AgentChat({
                       ? undefined
                       : handleReturned
                   }
+                  // What waits for that box, on the same card (issue 198). Cancel takes the held-cancel
+                  // route. It presses no key, so a dialog does not withhold it. The rows are empty on a
+                  // crew member's pane, which that route does not reach.
+                  boxWaiting={{
+                    rows: boxWaitingRows,
+                    onCancel: readOnly || hostBlock !== undefined || actsDisabledByCache || connecting || !paneLive ? undefined : cancelWaiting,
+                  }}
                 />
               </CardWaitingCtx.Provider>
               </WalkyOpenProvider>
@@ -3272,7 +3317,9 @@ export function AgentChat({
                   returnedDraft={chatFeed.window.queuedSends.some((row) => row.state === "returned")}
                   isShell={isShell}
                   cwd={agent?.cwd || undefined}
-                  held={agent?.held}
+                  // Without the rows the returned card lists (issue 198, `composerHeld` above).
+                  held={composerHeld}
+                  listedInChat={listedInChat}
                   // Stop on the belt (M68 spec 02): the bridge says the profile has an interrupt key (live
                   // while the turn runs, dimmed otherwise). The rule is lib/harness-bar.ts `stopFor`; a gone pane or a read-only device has none.
                   stopOffered={stopFor(agent) && !gone && !readOnly}

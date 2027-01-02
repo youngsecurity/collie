@@ -1280,6 +1280,24 @@ describe("a held message is taken back (M62 spec 03)", () => {
     expect(r.service.inbox("main", "w1:p2", "aaaa", false).map((entry) => entry.id)).toEqual([ID]);
   });
 
+  test("the held send cancelled at the Send Protocol (the phone's Cancel on the held row) ends `inbox-only: cancelled`, once, and nothing is typed", async () => {
+    // The phone's held row is the Send Protocol's, and its Cancel takes the held-cancel route, which
+    // knows nothing of walky talky (this fork, issue 198). The watcher reads that end and writes it.
+    const seen: string[] = [];
+    const r = heldRig((inner, polls) => {
+      if (polls === 3) inner.host.cancelHeld("main", "w1:p2", SEND_ID);
+    });
+    r.log.onReceipt((record) => seen.push(`${record.receipt.state}${record.receipt.reason === undefined ? "" : `: ${record.receipt.reason}`}`));
+    await r.service.send(send(ID, TARGET), { kind: "agent", pane: pane("w1:p1") });
+    await r.service.deliverer.settled();
+    expect(seen).toEqual(["accepted", "accepted", "accepted: draft present", "inbox-only: cancelled"]);
+    expect(r.service.status(ID).receipts[0]).toMatchObject({ state: "inbox-only", reason: "cancelled", sendId: SEND_ID });
+    // One request went to the Send Protocol, the held one, and no second one after the cancel.
+    expect(r.host.sends).toHaveLength(1);
+    expect(r.clock - 1_786_000_000_000).toBeLessThan(HELD_POLL_MS * 5);
+    expect(r.service.inbox("main", "w1:p2", "aaaa", false).map((entry) => entry.id)).toEqual([ID]);
+  });
+
   test("a second cancel answers the stored receipt and changes nothing", async () => {
     const r = heldRig((inner, polls) => {
       if (polls === 2) inner.service.cancel(ID, { kind: "agent", pane: pane("w1:p1") });
