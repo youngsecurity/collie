@@ -336,6 +336,9 @@ turn is idle and the box holds exactly that text. **Discard** empties the box on
 holds that text; if you changed it, Discard removes the card and presses nothing. While the draft
 stands, a new message is refused, and the refusal points you to the card.
 
+A message sent with "Send as message" is not refused. It waits for the box, and the card lists it
+under the draft with its own **Cancel**. It goes out after you send or discard the draft.
+
 Collie refuses before it presses when pressing could do harm:
 
 - **A dialog is open.** Escape would answer that dialog. Answer it on its card instead.

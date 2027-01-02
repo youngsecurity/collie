@@ -1,11 +1,12 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 
-import { SessionStream, type QueuedCardAction } from "./session-stream";
+import { SessionStream, type BoxWaiting, type QueuedCardAction } from "./session-stream";
 import type { ChatFeed } from "@/hooks/use-chat-window";
 import type { ChatMessageListHandle } from "@/components/ui/chat/chat-message-list";
 import { EMPTY_CHAT_WINDOW, type ChatWindow } from "@/lib/chat-window";
+import type { HeldRow } from "@/lib/surface/send";
 import type { ChatEntry } from "@/lib/types";
 
 // The pane view's second body. The load-bearing behaviours: the two empty answers are never drawn
@@ -684,7 +685,7 @@ describe("SessionStream — Send now", () => {
 // Rows from Collie's own receipts: still waiting (no button at all, one sentence), or given back to the
 // input box by a Stop (Send and Discard). The journal's own queue card is the "Send now" block above.
 describe("SessionStream — queued sends from the receipts", () => {
-  function renderReceipts(window: Partial<ChatWindow>, onReturned?: (requestId: string, action: QueuedCardAction) => Promise<boolean>) {
+  function renderReceipts(window: Partial<ChatWindow>, onReturned?: (requestId: string, action: QueuedCardAction) => Promise<boolean>, boxWaiting?: BoxWaiting) {
     const listRef = createRef<ChatMessageListHandle>();
     return render(
       <SessionStream
@@ -696,6 +697,7 @@ describe("SessionStream — queued sends from the receipts", () => {
         fontSize={14}
         listRef={listRef}
         onReturned={onReturned}
+        boxWaiting={boxWaiting}
         agent="muse"
       />,
     );
@@ -718,12 +720,13 @@ describe("SessionStream — queued sends from the receipts", () => {
     expect(container.querySelector("[data-slot='stream-returned']")).toBeNull();
   });
 
-  it("a returned row says Stop put it back, and offers Send and Discard", () => {
+  it("a returned row says the message is back in the box, names no cause, and offers Send and Discard", () => {
     const { container } = renderReceipts({ queuedSends: [BACK] }, vi.fn(async () => true));
     const card = container.querySelector("[data-slot='stream-returned']")!;
     expect([...card.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
       "Back in the box",
-      "Stop put your message back as a draft in the agent. Send it or discard it.",
+      // No cause is named: a Stop puts a message back, and so does the agent's own dequeue key (issue 198).
+      "Your message is back in the agent's box as a draft. Send it or discard it.",
       "second message",
     ]);
     expect(screen.getByRole("button", { name: "Send this message from the agent's box" })).toHaveTextContent("Send");
@@ -785,6 +788,72 @@ describe("SessionStream — queued sends from the receipts", () => {
     expect(send).not.toBeDisabled();
     await userEvent.click(discard);
     expect(onReturned).toHaveBeenLastCalledWith("req-back-00001", "discard");
+  });
+
+  // ── What waits for the box, on the returned card (this fork, issue 198) ──────────────────────
+  const held = (requestId: string, text: string): HeldRow => ({ requestId, mode: "send", text, heldAt: 1, expiresAt: 2, state: "held", cause: "draft_present" });
+  const WAITING = held("send-wait-0001", "[walky-talky wt_aaaaaaaaaaaa] from operator (phone)\nThen open the PR.");
+
+  it("lists what waits for the box under the returned text: a count, when it goes, the words with no header line, one Cancel", () => {
+    const { container } = renderReceipts({ queuedSends: [BACK] }, vi.fn(async () => true), { rows: [WAITING], onCancel: vi.fn(async () => true) });
+    const card = container.querySelector("[data-slot='stream-returned']")!;
+    expect([...card.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+      "Back in the box",
+      "Your message is back in the agent's box as a draft. Send it or discard it.",
+      "second message",
+      "1 message waits behind it",
+      "It goes out after you send or discard the text above.",
+      "Then open the PR.",
+    ]);
+    // Three buttons on the whole card: the box's two, and the waiting message's one.
+    expect([...card.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Discard", "Send", "Cancel"]);
+    expect(screen.getByRole("button", { name: "Cancel the queued message" })).toHaveTextContent("Cancel");
+  });
+
+  it("counts several, each with its own Cancel, and Cancel hands over that row's request id, once, while it runs", async () => {
+    let finish: (done: boolean) => void = () => undefined;
+    const onCancel = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const { container } = renderReceipts({ queuedSends: [BACK] }, vi.fn(async () => true), { rows: [WAITING, held("send-wait-0002", "and tag it")], onCancel });
+    expect(screen.getByText("2 messages wait behind it")).toBeInTheDocument();
+    const rows = container.querySelectorAll("[data-slot='stream-returned-waiting-row']");
+    expect([...rows].map((row) => row.querySelector("p")?.textContent)).toEqual(["Then open the PR.", "and tag it"]);
+    const cancels = screen.getAllByRole("button", { name: "Cancel the queued message" });
+    expect(cancels).toHaveLength(2);
+    await userEvent.click(cancels[1]!);
+    expect(onCancel).toHaveBeenCalledWith("send-wait-0002");
+    // Both wait while the one runs, so a second tap cannot cancel another row by mistake.
+    expect(cancels[0]).toBeDisabled();
+    expect(cancels[1]).toBeDisabled();
+    await userEvent.click(cancels[0]!);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    // Nothing was cancelled: both come back.
+    await act(async () => finish(false));
+    expect(cancels[0]).not.toBeDisabled();
+  });
+
+  it("shows the waiting words with no Cancel where the device cannot take a held send back", () => {
+    const { container } = renderReceipts({ queuedSends: [BACK] }, undefined, { rows: [WAITING] });
+    expect(screen.getByText("Then open the PR.")).toBeInTheDocument();
+    expect(container.querySelectorAll("[data-slot='stream-returned'] button")).toHaveLength(0);
+  });
+
+  it("puts the waiting list on the last returned card only, and on no other kind of card", () => {
+    const earlier = { requestId: "req-back-00000", state: "returned", text: "first message" } as const;
+    const { container } = renderReceipts({ queuedSends: [earlier, BACK] }, vi.fn(async () => true), { rows: [WAITING], onCancel: vi.fn(async () => true) });
+    const cards = container.querySelectorAll("[data-slot='stream-returned']");
+    expect(cards).toHaveLength(2);
+    expect(cards[0]!.querySelector("[data-slot='stream-returned-waiting']")).toBeNull();
+    expect(cards[1]!.querySelector("[data-slot='stream-returned-waiting']")).not.toBeNull();
+    cleanup();
+    // With no returned card there is nowhere to list it: the pane view keeps such rows in the composer.
+    const none = renderReceipts({ queuedSends: [QUEUED, LOST] }, vi.fn(async () => true), { rows: [WAITING], onCancel: vi.fn(async () => true) });
+    expect(none.container.querySelector("[data-slot='stream-returned-waiting']")).toBeNull();
+  });
+
+  it("a returned card with nothing waiting is as it was", () => {
+    const { container } = renderReceipts({ queuedSends: [BACK] }, vi.fn(async () => true), { rows: [], onCancel: vi.fn(async () => true) });
+    expect(container.querySelector("[data-slot='stream-returned-waiting']")).toBeNull();
+    expect(container.querySelectorAll("[data-slot='stream-returned'] button")).toHaveLength(2);
   });
 
   it("draws nothing on a window that is not live", () => {

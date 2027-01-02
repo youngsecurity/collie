@@ -433,6 +433,15 @@ describe("submitPiAnswer", () => {
     expect(editorShows("ab\n漢字", "ab漢字", 4)).toBe(true);
   });
 
+  // PR 199 review. The row count before any key is typed counts a flag as pi does too: at one column
+  // each, a row of flags passed the limit and then scrolled pi's editor.
+  it("counts a flag at two columns when it counts the rows an answer takes", () => {
+    const flag = "\u{1F1E9}\u{1F1EA}";
+    expect(rowsOf(flag.repeat(50), 100)).toBe(1);
+    expect(rowsOf(flag.repeat(51), 100)).toBe(2);
+    expect(rowsOf(flag.repeat(120), 100)).toBe(3);
+  });
+
   it("counts a flag as pi does, two columns, when it asks whether the row above is full (PR 159 review)", () => {
     // pi's layout width is 117: two flags (4 columns) and 113 letters fill the row, then the word breaks.
     const held = `🇺🇸🇺🇸${"a".repeat(116)}`;

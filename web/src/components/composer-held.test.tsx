@@ -117,6 +117,24 @@ describe("the held-send card", () => {
     expect(document.querySelector('[data-slot="held-card"]')).toHaveAttribute("data-mode", "single");
   });
 
+  it("a held walky talky message prints the person's words, never the header line the agent reads", () => {
+    // What the bridge will type for a message sent from the phone (this fork, issue 198).
+    renderComposer({ held: [row("req00001", "held", { text: "[walky-talky wt_aaaaaaaaaaaa] from operator (phone)\nThen open the PR." })] });
+    const found = document.querySelector('[data-slot="held-row"]')!;
+    expect(screen.getByText("Then open the PR.")).toHaveClass("line-clamp-3");
+    expect(found).not.toHaveTextContent("walky-talky");
+  });
+
+  it("the collapsed card prints the first row's words without the header line too", () => {
+    renderComposer({
+      held: [row("req00001", "held", { text: "[walky-talky wt_aaaaaaaaaaaa] from operator (phone)\nThen open the PR." }), row("req00002", "held")],
+    });
+    const card = document.querySelector('[data-slot="held-card"]')!;
+    expect(card).toHaveAttribute("data-mode", "collapsed");
+    expect(card).toHaveTextContent("Then open the PR.");
+    expect(card).not.toHaveTextContent("walky-talky");
+  });
+
   it("a held row says what holds it: the turn, something open at the box, or a draft", () => {
     const cases: [HeldRow["cause"], string][] = [
       ["turn_running", "Queued. Sends when the turn ends."],

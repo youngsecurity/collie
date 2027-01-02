@@ -132,16 +132,19 @@ describe("waitingQuestionNote over a real opencode screen", () => {
   const blocksOf = (name: string): Block[] =>
     opencodeAdapter.buildBlocks(splitLines(parseAnsi(readFileSync(join(PANES, `oc--question--${name}.txt`), "utf8"))));
 
+  // `below` (this fork, issues 179 and 180) lets the Chat card leave the question to the dock. A
+  // Confirm tab draws the answers so far and not the question, so it binds the note without `below`:
+  // hidden in Chat too, the question would stand on neither card (review of PR 199).
   it.each([
-    ["a multi-select question", "multi", "multi-select"],
-    ["a multi-select step of a many-question call", "three--q2-multi", "multi-select"],
-    ["a multi-select Confirm tab", "multi--confirm", "multi-select"],
-    ["a single-select step of a many-question call", "two--q1", "wizard"],
-    ["a many-question Confirm tab", "three--review", "wizard"],
-  ] as const)("binds one waiting question to %s", (_name, fixture, kind) => {
+    ["a multi-select question", "multi", "multi-select", true],
+    ["a multi-select step of a many-question call", "three--q2-multi", "multi-select", true],
+    ["a multi-select Confirm tab", "multi--confirm", "multi-select", false],
+    ["a single-select step of a many-question call", "two--q1", "wizard", true],
+    ["a many-question Confirm tab", "three--review", "wizard", false],
+  ] as const)("binds one waiting question to %s", (_name, fixture, kind, below) => {
     const blocks = blocksOf(fixture);
     expect(blocks.some((b) => b.kind === kind)).toBe(true);
-    expect(waitingQuestionNote(waiting, blocks)).toEqual({ q1: { id: "q1", note: NOTE, below: true } });
+    expect(waitingQuestionNote(waiting, blocks)).toEqual({ q1: below ? { id: "q1", note: NOTE, below: true } : { id: "q1", note: NOTE } });
   });
 
   it("binds nothing on a dialog the grammar leaves raw", () => {

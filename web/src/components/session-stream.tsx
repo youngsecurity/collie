@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { ArrowUpToLine, CornerDownLeft, History, Loader2 } from "lucide-react";
 
 import { ItemView, PendingTurn, ToolGroup, groupRuns, standsAlone } from "@/components/chat-cards";
@@ -7,13 +7,16 @@ import { StatusDot } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { QUEUED_BLOCK, QUEUED_BUTTON, QUEUED_HEAD, QUEUED_LABEL, QUEUED_TEXT } from "@/components/queued-block";
 import { ChatMessageList, type ChatMessageListHandle } from "@/components/ui/chat/chat-message-list";
+import { useWalkyLog } from "@/components/walky-log";
 import { useLocale } from "@/hooks/use-locale";
 import type { ChatFeed } from "@/hooks/use-chat-window";
 import { ASKS_SHOWN, asksAt, shownAsks } from "@/lib/ask";
+import { heldWords } from "@/lib/box-waiting";
 import { finished, itemsOf } from "@/lib/chat-items";
 import type { ChatStatus } from "@/lib/chat-window";
 import { dropPending, unmatched, usePending } from "@/lib/durable-pending";
-import { t, type MessageKey } from "@/lib/i18n";
+import { t, tn, type MessageKey } from "@/lib/i18n";
+import type { HeldRow } from "@/lib/surface/send";
 import type { Ask, QueuedSendRow } from "@/lib/types";
 import { AskCard, type AskCardProps } from "@/components/ask-card";
 import { pinAt, promptMap } from "@/lib/prompt-pin";
@@ -175,6 +178,16 @@ export type QueuedCardAction = "submit" | "discard" | "dismiss";
 type QueuedCardAct = ((requestId: string, action: QueuedCardAction) => Promise<boolean>) | null;
 
 /**
+ * The held sends that wait for the box a returned card describes (issue 198), oldest first, and the
+ * way to take one back. `onCancel` is passed only where this device may take a held send back; leave
+ * it out and the rows have no button. Resolves false when nothing was cancelled.
+ */
+export interface BoxWaiting {
+  readonly rows: readonly HeldRow[];
+  readonly onCancel?: ((requestId: string) => Promise<boolean>) | undefined;
+}
+
+/**
  * THE RECEIPT QUEUE (ADR 0122): the sends Collie itself queued behind a running turn, for a harness
  * whose log does not record its queue, in three states.
  *
@@ -184,15 +197,17 @@ type QueuedCardAct = ((requestId: string, action: QueuedCardAction) => Promise<b
  *     yet: stopping the turn is the way back, and the card says so.
  *   - Returned: the agent holds the text as a draft in its box, so the card says so and offers Send (a
  *     submit of what the box holds) and Discard (the box emptied). A run of texts a Stop gave back
- *     together is ONE card, with one Send and one Discard.
+ *     together is ONE card, with one Send and one Discard. What waits for that box stands on the same
+ *     card, under its text ({@link WaitingForBox}): the last returned card, the one nearest the thumb.
  *   - Unconfirmed: Collie cannot tell where the message went. The card says so, and its one button,
  *     Discard, drops the card and presses nothing.
  *
  * PENDING, NEVER RETRYING, like the queue card: a tap disables the card's buttons until the card goes
  * away (the next answer drops it) or {@link SEND_NOW_PENDING_MS} pass, or the act itself failed.
  */
-function ReceiptQueueCards({ rows, act }: { rows: readonly QueuedSendRow[]; act: QueuedCardAct }) {
+function ReceiptQueueCards({ rows, act, boxWaiting }: { rows: readonly QueuedSendRow[]; act: QueuedCardAct; boxWaiting: BoxWaiting | undefined }) {
   const waiting = rows.filter((row) => row.state === "queued");
+  const lastReturned = rows.findLast((row) => row.state === "returned");
   return (
     <>
       {waiting.length > 0 && (
@@ -211,7 +226,9 @@ function ReceiptQueueCards({ rows, act }: { rows: readonly QueuedSendRow[]; act:
       )}
       {rows.map((row) =>
         row.state === "returned" ? (
-          <ReceiptCard key={row.requestId} row={row} act={act} slot="stream-returned" label="chat.stream.returned" why="chat.stream.returnedWhy" buttons={RETURNED_BUTTONS} />
+          <ReceiptCard key={row.requestId} row={row} act={act} slot="stream-returned" label="chat.stream.returned" why="chat.stream.returnedWhy" buttons={RETURNED_BUTTONS}>
+            {row === lastReturned && boxWaiting !== undefined && boxWaiting.rows.length > 0 && <WaitingForBox waiting={boxWaiting} />}
+          </ReceiptCard>
         ) : row.state === "unconfirmed" ? (
           <ReceiptCard key={row.requestId} row={row} act={act} slot="stream-unconfirmed" label="chat.stream.unconfirmed" why="chat.stream.unconfirmedWhy" buttons={UNCONFIRMED_BUTTONS} />
         ) : null,
@@ -238,6 +255,66 @@ const UNCONFIRMED_BUTTONS: readonly CardButton[] = [
   { action: "dismiss", word: "chat.stream.unconfirmedDiscard", aria: "chat.stream.unconfirmedDiscardAria", variant: "outline", slot: "stream-unconfirmed-discard" },
 ];
 
+/**
+ * WHAT WAITS BEHIND THE TEXT IN THE BOX (issue 198), on the returned card itself.
+ *
+ * A message sent while the box holds a returned text is held by the bridge until the box is empty.
+ * It used to be told in three other places at once (the held card over the mirror, the outcome line
+ * above the field, the held mark under it), each with a control of its own. It is told here, once,
+ * where the text that holds it is: a count, one sentence that says when it goes, and each waiting
+ * text with one Cancel. The pane view keeps those three quiet for the rows it hands in.
+ *
+ * PENDING, NEVER RETRYING, like the card's own buttons: a tap disables every Cancel until the row
+ * goes (the next snapshot drops it), {@link SEND_NOW_PENDING_MS} pass, or the cancel failed.
+ */
+function WaitingForBox({ waiting }: { waiting: BoxWaiting }) {
+  const log = useWalkyLog();
+  const [pending, setPending] = useState<string | null>(null);
+  useEffect(() => {
+    if (pending === null) return;
+    const timer = setTimeout(() => setPending(null), SEND_NOW_PENDING_MS);
+    return () => clearTimeout(timer);
+  }, [pending]);
+
+  const { rows, onCancel } = waiting;
+  const cancel = (requestId: string) => {
+    if (pending !== null || onCancel === undefined) return;
+    setPending(requestId);
+    void onCancel(requestId).then(
+      (done) => (done ? undefined : setPending(null)),
+      () => setPending(null),
+    );
+  };
+
+  return (
+    <div data-slot="stream-returned-waiting" className="mt-1 flex min-w-0 flex-col gap-1 border-t border-dashed border-status-working/25 pt-1.5">
+      <p className={QUEUED_LABEL}>{tn("chat.stream.returnedWaiting", rows.length)}</p>
+      <p className="text-xs text-muted-foreground">{t("chat.stream.returnedWaitingWhy")}</p>
+      {rows.map((row) => (
+        <div key={row.requestId} data-slot="stream-returned-waiting-row" className="flex min-w-0 items-start justify-between gap-2">
+          <p className={cn(QUEUED_TEXT, "min-w-0 flex-1")}>{heldWords(row.text, log).text}</p>
+          {onCancel !== undefined && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-slot="stream-returned-waiting-cancel"
+              className={QUEUED_BUTTON}
+              disabled={pending !== null}
+              aria-busy={pending === row.requestId}
+              aria-label={t("composer.held.cancelAria")}
+              onClick={() => cancel(row.requestId)}
+            >
+              {pending === row.requestId && <Loader2 aria-hidden className="size-3.5 animate-spin" />}
+              {t("composer.held.cancel")}
+            </Button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ReceiptCard({
   row,
   act,
@@ -245,6 +322,7 @@ function ReceiptCard({
   label,
   why,
   buttons,
+  children,
 }: {
   row: QueuedSendRow;
   act: QueuedCardAct;
@@ -252,6 +330,8 @@ function ReceiptCard({
   label: MessageKey;
   why: MessageKey;
   buttons: readonly CardButton[];
+  /** What stands under the card's text: the sends that wait for the box, on a returned card. */
+  children?: ReactNode;
 }) {
   const [pending, setPending] = useState<QueuedCardAction | null>(null);
   useEffect(() => {
@@ -303,6 +383,7 @@ function ReceiptCard({
       </div>
       <p className="text-xs text-muted-foreground">{t(why)}</p>
       <p className={QUEUED_TEXT}>{row.text}</p>
+      {children}
     </div>
   );
 }
@@ -467,6 +548,7 @@ export function SessionStream({
   savedCopy = null,
   onSendQueuedNow,
   onReturned,
+  boxWaiting,
   asks,
   durable = false,
   questionPending = false,
@@ -513,6 +595,11 @@ export function SessionStream({
    * and the cards have no buttons. Resolves false when nothing was done.
    */
   onReturned?: (requestId: string, action: QueuedCardAction) => Promise<boolean>;
+  /**
+   * The held sends that wait for the agent's input box (issue 198). The returned card lists them under
+   * its own text, and the pane view then draws them nowhere else. Absent or empty: the card is as it was.
+   */
+  boxWaiting?: BoxWaiting | undefined;
   /**
    * The open asks of a pane that carries them as data (ADR 0100), and the props every card shares. Each card sits
    * under the block that shows its item, or at the tail when that item is not on screen. The list holds
@@ -916,7 +1003,7 @@ export function SessionStream({
         <QueuedCard queued={window.queued} sendNow={sendNow} />
       )}
       {window.queuedSends.length > 0 && window.status.kind === "live" && (
-        <ReceiptQueueCards rows={window.queuedSends} act={onReturned ?? null} />
+        <ReceiptQueueCards rows={window.queuedSends} act={onReturned ?? null} boxWaiting={boxWaiting} />
       )}
 
       {/* The reading, when there is one, and only where there is nothing to read under it. A stale

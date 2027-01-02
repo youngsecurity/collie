@@ -1148,6 +1148,29 @@ describe("PromptSelectBlock, a stock pi question's custom answer", () => {
       expect(screen.queryByRole("textbox", { name: "Answer text" })).toBeNull();
     });
 
+    // PR 199 review. A send that began on a card that has left must not touch what a later card wrote.
+    it.each([
+      ["fails", false],
+      ["lands", true],
+    ])("keeps a newer answer when an older send %s after its card left", async (_name, landed) => {
+      let settle: (ok: boolean) => void = () => {};
+      const onAction = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+      const user = userEvent.setup();
+      const first = render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={onAction} />);
+      await user.click(screen.getByRole("button", { name: OFFER }));
+      await user.type(field(), "older");
+      await user.click(screen.getByRole("button", { name: "Send answer" }));
+      await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1));
+      first.unmount();
+      const second = render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      await user.click(screen.getByRole("button", { name: OFFER }));
+      await user.type(field(), "newer");
+      await act(async () => settle(landed));
+      second.unmount();
+      render(<PromptSelectBlock prompt={piModel("pi--v110-question-single.txt")} paneId="w1:p1" onAction={vi.fn()} />);
+      expect(field()).toHaveValue("newer");
+    });
+
     // PR 195 review. A Claude answer field has no step, so its words alone named the question.
     it("is given to no AskUserQuestion with the same words and other choices", async () => {
       const model = fixtureModel("claude--select-menu.txt");

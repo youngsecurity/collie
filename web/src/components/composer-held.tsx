@@ -15,14 +15,20 @@
 // as a single row, inside the card, scrolling there when the queue is long. The open state lives here,
 // in memory, and dies with the card: the composer keys the card by pane, and it also collapses by
 // itself once the rows drop to one or none.
+//
+// A ROW PRINTS THE PERSON'S WORDS. The bridge holds a walky talky message as the text it will type,
+// which starts with a header line for the agent (`[walky-talky wt_…] from operator …`). The card
+// prints the words under it (`heldWords`, lib/box-waiting.ts; this fork, issue 198).
 
 import { useEffect, useState, type ReactNode } from "react";
 
 import { QUEUED_BUTTON, QUEUED_FLOAT, QUEUED_FLOAT_TEXT, QUEUED_HEAD, QUEUED_LABEL } from "@/components/queued-block";
 import { Button } from "@/components/ui/button";
+import { useWalkyLog } from "@/components/walky-log";
 import { useLocale } from "@/hooks/use-locale";
 import { cancelHeldSend, isApiErrorStatus } from "@/lib/api";
 import { describeThrownError } from "@/lib/api-error-message";
+import { heldWords } from "@/lib/box-waiting";
 import { t, tn, type MessageKey } from "@/lib/i18n";
 import type { Scope } from "@/lib/scope";
 import { setStatus } from "@/lib/status";
@@ -90,6 +96,8 @@ const CLAMP_COLLAPSED = "line-clamp-2";
 
 export function HeldCard({ paneId, scope, rows, canAct, sending, onSend, onChanged }: HeldCardProps) {
   useLocale();
+  // The pane's walky talky list, for the words of a held message (null where it was not read).
+  const log = useWalkyLog();
   // The request whose call is in flight: its buttons wait, the others stay live.
   const [busy, setBusy] = useState<string | null>(null);
   // Show all. Per card, in memory only; see the header for what resets it.
@@ -180,7 +188,7 @@ export function HeldCard({ paneId, scope, rows, canAct, sending, onSend, onChang
           <p className={QUEUED_LABEL}>{t(labelKey(row))}</p>
           {actions(row)}
         </div>
-        <p className={cn(QUEUED_FLOAT_TEXT, CLAMP_ONE)}>{row.text}</p>
+        <p className={cn(QUEUED_FLOAT_TEXT, CLAMP_ONE)}>{heldWords(row.text, log).text}</p>
       </div>
     );
   }
@@ -214,7 +222,7 @@ export function HeldCard({ paneId, scope, rows, canAct, sending, onSend, onChang
     return (
       <div data-slot="held-card" data-mode="collapsed" className={QUEUED_FLOAT}>
         {head}
-        <p className={cn(QUEUED_FLOAT_TEXT, CLAMP_COLLAPSED)}>{first.text}</p>
+        <p className={cn(QUEUED_FLOAT_TEXT, CLAMP_COLLAPSED)}>{heldWords(first.text, log).text}</p>
       </div>
     );
   }

@@ -196,7 +196,8 @@ describe("the strip follows a queued message (M62 hardening I)", () => {
     expect(screen.getByText("Message to this pane: queued")).toBeInTheDocument();
     // A held message (M62 spec 02): still `accepted`, with what holds it, and when it will be typed.
     act(() => setRows([rowOf({ ...base, reason: "draft present" })]));
-    expect(await screen.findByText("Message to this pane: held: that session has unsent text. Typed when the box clears or the turn ends, up to 60 minutes. Do not send it again.")).toBeInTheDocument();
+    // The hour the bridge keeps it is not said: a person clears the box with one tap (issue 198).
+    expect(await screen.findByText("Message to this pane: held: that session has unsent text. Typed when the box clears or the turn ends. Do not send it again.")).toBeInTheDocument();
     act(() => setRows([rowOf({ ...base, reason: "turn running", at: 2 })]));
     expect(await screen.findByText(/^Message to this pane: held: that session is busy\. /)).toBeInTheDocument();
     act(() => setRows([rowOf({ ...base, state: "inbox-only", reason: "dialog open" })]));
@@ -263,7 +264,7 @@ describe("the held mark (M62 spec 03)", () => {
     receipt: { ...heldForThisPane.receipt, id: "wt_he1de1sewhe", target: "local/w2:p1" },
   };
 
-  function renderWithRows(rows: readonly WalkyRow[], onOpenMessages: (() => void) | undefined) {
+  function renderWithRows(rows: readonly WalkyRow[], onOpenMessages: (() => void) | undefined, listedInChat?: ReadonlySet<string>) {
     const props: ComponentProps<typeof Composer> = {
       paneId: "w1:p1",
       agent: "claude",
@@ -278,6 +279,7 @@ describe("the held mark (M62 spec 03)", () => {
       display: { open: false, onToggle: vi.fn() },
       onSent: vi.fn(),
       onOpenMessages,
+      listedInChat,
     };
     const router = createMemoryRouter([
       {
@@ -300,6 +302,17 @@ describe("the held mark (M62 spec 03)", () => {
     expect(mark).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "1 message waits for the box to clear" }));
     expect(onOpenMessages).toHaveBeenCalledOnce();
+  });
+
+  it("does not count a message Chat's returned card already lists (issue 198)", () => {
+    const second: WalkyRow = { ...heldForThisPane, id: "wt_he1dh01dh02d", receipt: { ...heldForThisPane.receipt, id: "wt_he1dh01dh02d" } };
+    // One of two is on the card: the mark counts the other.
+    renderWithRows([heldForThisPane, second], vi.fn(), new Set([heldForThisPane.id]));
+    expect(screen.getByText("1 message waits for the box to clear")).toBeInTheDocument();
+    cleanup();
+    // Both are on the card: no mark at all.
+    renderWithRows([heldForThisPane, second], vi.fn(), new Set([heldForThisPane.id, second.id]));
+    expect(screen.queryByText(/wait(s)? for the box to clear/)).toBeNull();
   });
 
   it("reads the plural, and draws nothing with no held message or no sheet to open", () => {
@@ -386,5 +399,77 @@ describe("Cancel on the held outcome line (M62 spec 03)", () => {
     const cancel = await screen.findByRole("button", { name: "Cancel" });
     await user.click(cancel);
     await waitFor(() => expect(recordedWalkyTakeBacks()).toEqual([`cancel ${String(postedId)}`]));
+  });
+
+  it("withholds the outcome line while Chat's returned card lists the message, and says how it ended after (issue 198)", async () => {
+    const user = userEvent.setup();
+    let postedId = "";
+    server.use(
+      http.post(/\/api\/walky$/, async ({ request }) => {
+        // SAFETY: the Composer under test posts `{ id, to, body }` through postWalky; this fake reads two of its strings back.
+        const body = (await request.json()) as { id: string; to: string };
+        postedId = body.id;
+        return HttpResponse.json({ receipt: { id: body.id, target: body.to, state: "accepted", reason: "draft present", verified: "local", at: Date.now(), by: "solo" } });
+      }),
+    );
+    const rowOf = (state: WalkyReceipt["state"], reason?: string): WalkyRow => ({
+      v: 1,
+      id: postedId,
+      kind: "operator",
+      from: { memberId: null, address: null, harness: null, label: "phone" },
+      to: "local/w1:p1",
+      replyTo: null,
+      at: 1,
+      body: "Then open the PR.",
+      signer: null,
+      signature: null,
+      receipt: reason === undefined ? { id: postedId, state, verified: "local", at: 2, by: "solo", target: "local/w1:p1" } : { id: postedId, state, reason, verified: "local", at: 2, by: "solo", target: "local/w1:p1" },
+    });
+    function Harness() {
+      // What the pane view would hand down: the pane's list, and the ids the returned card lists.
+      const [world, setWorld] = useState<{ rows: readonly WalkyRow[]; listed: ReadonlySet<string> }>({ rows: [], listed: new Set() });
+      const props: ComponentProps<typeof Composer> = {
+        paneId: "w1:p1",
+        agent: "claude",
+        isShell: false,
+        gone: false,
+        readOnly: false,
+        surface: { revision: 1, turn: "idle", modal: "none", composer: "draft" },
+        text: "pane output",
+        terminalDraft: null,
+        rawTerminalDraft: null,
+        prefs: { terminalForeground: "", terminalBackground: "", wrap: true, fontSize: 11, draftFontSize: 14, chatFontSize: 14, fontFamily: "system", rawTerminal: false, tapToFocus: true, expandClippedReply: true, stretchText: false },
+        display: { open: false, onToggle: vi.fn() },
+        onSent: vi.fn(),
+        onOpenMessages: vi.fn(),
+        listedInChat: world.listed,
+      };
+      return (
+        <WalkyLogProvider rows={world.rows}>
+          <button type="button" onClick={() => setWorld({ rows: [rowOf("accepted", "draft present")], listed: new Set([postedId]) })}>
+            card lists it
+          </button>
+          <button type="button" onClick={() => setWorld({ rows: [rowOf("delivered")], listed: new Set() })}>
+            it was typed
+          </button>
+          <Composer {...props} />
+        </WalkyLogProvider>
+      );
+    }
+    const router = createMemoryRouter([{ path: "/", element: <Harness /> }]);
+    render(<RouterProvider router={router} />);
+    await user.type(screen.getByPlaceholderText(/type a reply/i), "Then open the PR.");
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Send" }));
+    await user.click(await screen.findByRole("button", { name: "Send as message" }));
+    // Until the card lists it, the line stands as before.
+    expect(await screen.findByText(/Message to this pane: held: that session has unsent text/)).toBeInTheDocument();
+    // The card lists it: no outcome line, no Cancel of its own, and no held mark.
+    await user.click(screen.getByRole("button", { name: "card lists it" }));
+    await waitFor(() => expect(screen.queryByText(/Message to this pane/)).toBeNull());
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(screen.queryByText(/wait(s)? for the box to clear/)).toBeNull();
+    // It left the card because it was typed: the line says so.
+    await user.click(screen.getByRole("button", { name: "it was typed" }));
+    expect(await screen.findByText("Message to this pane: typed into the pane")).toBeInTheDocument();
   });
 });
