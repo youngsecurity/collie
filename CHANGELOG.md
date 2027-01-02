@@ -37,12 +37,14 @@ here: a fork checkout is a source install. Herdr must be at least 0.8.0. Fork re
 
 ## [Unreleased]
 
+## [1.27.4+ys.4] - 2027-01-02
+
 ### Fixed
 
-- **A question stays readable on a Confirm tab.** On the Confirm tab of a pick-several question, the conversation hid the question while the card below showed only the answers so far, so the question stood on neither. The conversation keeps the question there. This came with the question drawn once, and affected opencode.
-- **An older send cannot replace a newer answer.** If you left a question card while an answer was being sent and wrote a new answer on your return, the old send could put its text back over the new one when it failed, or remove it when it landed. It now leaves the newer answer alone.
-- **An answer of flag emoji is measured as Pi measures it.** A flag counts two columns in Pi's answer editor and counted one in Collie's length check, so a long row of flags could pass the check and then not fit.
-- **A message waiting behind a returned one is told once.** When an agent gave a queued message back to its input box and you sent another with "Send as message", the phone told you about the second one in three more places, each with a control of its own: four notices for two messages. The "Back in the box" card in Chat now lists what waits behind its text, with one Cancel, and the other three stay quiet for a message it lists. The card no longer says Stop put the message back, because the agent's own key can do that too. A held message shows your words without the `[walky-talky ...]` line above them, and the phone no longer says "up to 60 minutes". Part of #198.
+- **A question stays readable on a Confirm tab.** On the Confirm tab of a pick-several question, the conversation hid the question while the card below showed only the answers so far, so the question stood on neither. The conversation keeps the question there. This came with the question drawn once, and affected opencode. ([282f6a5f](https://github.com/youngsecurity/collie/commit/282f6a5f))
+- **An older send cannot replace a newer answer.** If you left a question card while an answer was being sent and wrote a new answer on your return, the old send could put its text back over the new one when it failed, or remove it when it landed. It now leaves the newer answer alone. ([282f6a5f](https://github.com/youngsecurity/collie/commit/282f6a5f))
+- **An answer of flag emoji is measured as Pi measures it.** A flag counts two columns in Pi's answer editor and counted one in Collie's length check, so a long row of flags could pass the check and then not fit. ([282f6a5f](https://github.com/youngsecurity/collie/commit/282f6a5f))
+- **A message waiting behind a returned one is told once.** When an agent gave a queued message back to its input box and you sent another with "Send as message", the phone told you about the second one in three more places, each with a control of its own: four notices for two messages. The "Back in the box" card in Chat now lists what waits behind its text, with one Cancel, and the other three stay quiet for a message it lists. The card no longer says Stop put the message back, because the agent's own key can do that too. A held message shows your words without the `[walky-talky ...]` line above them, and the phone no longer says "up to 60 minutes". Part of #198. ([d92e4328](https://github.com/youngsecurity/collie/commit/d92e4328))
 
 ## [1.27.4+ys.3] - 2026-12-31
 
